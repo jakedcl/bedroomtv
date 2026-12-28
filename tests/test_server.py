@@ -12,6 +12,7 @@ import time
 import unittest
 from http.server import ThreadingHTTPServer
 from types import SimpleNamespace
+from unittest import mock
 
 tmp = tempfile.mkdtemp()
 os.environ["BEDROOMTV_SETTINGS"] = os.path.join(tmp, "settings.json")
@@ -694,6 +695,9 @@ class Remote(unittest.TestCase):
         self.addCleanup(setattr, server.screen.subprocess, "run", server.screen.subprocess.run)
         server.screen.subprocess.run = lambda *a, **k: shots.append(a) or (_ for _ in ()).throw(OSError())
         self.addCleanup(server.screen.last.update, time=0, picture=None)
+        pillow = mock.patch.dict(sys.modules, {"PIL": mock.MagicMock()})  # no picture is made here
+        pillow.start()
+        self.addCleanup(pillow.stop)
         with self.assertRaises(server.Problem):
             server.set_page("Mine", "http://example.com", [])
         self.assertNotIn("page", [i["kind"] for i in server.home_items()])
