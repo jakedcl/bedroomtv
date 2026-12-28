@@ -1,5 +1,5 @@
-// On youtube.com: says what's playing, and plays or pauses when asked.
-// Inside the player page it hands over small pictures of the video. Ads play as they normally do.
+// On youtube.com: says what's playing, and plays or pauses when asked. Ads play until YouTube offers to skip them.
+// Inside the player page it skips ads the same way, and hands over small pictures of the video.
 const page = location.pathname === '/watch';
 const id = new URLSearchParams(location.search).get('v');
 const video = () => document.querySelector('#movie_player video');
@@ -30,11 +30,15 @@ if (!page) addEventListener('message', e => {
   if (e.source === parent && /^http:\/\/localhost(:\d+)?$/.test(e.origin) && e.data && e.data.wantFrame) frame(answer => parent.postMessage(answer, e.origin));
 });
 
-// Says whether an ad is still moving, so the player page can tell when one hangs.
-let adAt = null;
+// Presses Skip once YouTube shows it, and says whether an ad is still moving, so the player page can tell when one hangs.
+let adAt = null, offered = 0;
 setInterval(() => {
   const v = video();
-  if (!v || !ad()) { adAt = null; return; }
+  if (!v || !ad()) { adAt = null; offered = 0; return; }
+  const skip = !v.paused && [...document.querySelectorAll('.ytp-skip-ad-button, .ytp-ad-skip-button, .ytp-ad-skip-button-modern')].find(b => !b.disabled && b.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+  offered = skip ? offered + 1 : 0;
+  if (offered === 1) skip.click();
+  else if (offered > 1 && isFinite(v.duration)) v.currentTime = v.duration;  // the press didn't take
   const beat = { ad: true, moving: v.currentTime !== adAt };
   adAt = v.currentTime;
   if (page) return chrome.runtime.sendMessage({ id, ...beat }).catch(() => {});

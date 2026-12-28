@@ -51,7 +51,7 @@ The remote has play, pause, skip, scrub, volume, on and off, a queue you can reo
 - **The conversation:** your last 12 AI requests are saved on the Pi (`~/bedroomtv/chat.json`), so they survive a refresh or a power cut. What you say into the remote or type on another device joins the same conversation, live. Each of your devices also keeps a copy in its browser, so the page opens with the conversation already there. "New chat" clears them and what Claude remembers. Guests don't see them.
 - **The search icon:** a plain YouTube search with your own words. Tap a result to play it, or add it to the queue. The TV shows what you add, and what's up next near the end of each video in the queue. This doesn't use Claude.
 
-Playlists must be public or unlisted. When an owner only allows a video on youtube.com, the player opens it there. That takes the Pi about 10 to 20 seconds.
+Playlists must be public or unlisted. When an owner only allows a video on youtube.com, the player opens it there. Ads get skipped as soon as YouTube shows its Skip button; ones without it play through. That takes the Pi about 10 to 20 seconds.
 
 ## How it works
 
@@ -65,7 +65,7 @@ Playlists must be public or unlisted. When an owner only allows a video on youtu
 - `app/server.py` runs all the time (`systemctl --user status bedroomtv`). It serves the pages in `app/www` and passes the remote's commands to the player page. `run()` is the full list of things the remote and the AI can do. Each open remote keeps a line to `/api/live`, which tells it about changes right away.
 - The player is Chromium in fullscreen, as `bedroomtv-player`. It only runs when started. If it stops answering, the server restarts it by itself after 20 to 90 seconds and picks up the last request. The log says when that happens.
 - `app/ai.py` sends requests to Claude and YouTube search. `app/journal.py` keeps the journal of them. `app/screen.py` takes the pictures of the TV.
-- `app/youtube` is a small Chromium add-on that plays videos on youtube.com when they're blocked elsewhere.
+- `app/youtube` is a small Chromium add-on that plays videos on youtube.com when they're blocked elsewhere, and presses Skip on ads.
 - Port 8090 only answers inside the Pi, and Tailscale passes your devices through to it. Port 8080 is open to the home Wi-Fi for guests. Neither is open to the internet.
 
 On the Pi, `~/bedroomtv-code` is the copy the installer works from. Updates refresh its app files too, so running the installer again doesn't bring back old ones. The installer puts what runs in `~/bedroomtv`, which also holds what exists nowhere else: the keys, saved playlists, journal and scores.
