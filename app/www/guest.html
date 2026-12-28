@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#242427" media="(prefers-color-scheme: dark)">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Bedroom TV</title>
+<style>
+  :root { color-scheme: light dark; --bg: #fff; --card: #fff; --line: #dedede; --text: #2b2b2f; --dim: #68686c; --faint: #c4c4c4; }
+  @media (prefers-color-scheme: dark) { :root { --bg: #242427; --card: #2d2d31; --line: #434348; --text: #fafafa; --dim: #b2b2b6; --faint: #68686d; } }
+  * { box-sizing: border-box; min-width: 0; }
+  body { margin: 0; min-height: 100dvh; display: grid; place-items: center; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; }
+  main { width: 100%; max-width: 340px; padding: 24px; display: grid; gap: 16px; text-align: center; }
+  h1 { font: 400 30px/1.2 ui-serif, Georgia, serif; margin: 0; }
+  p { margin: 0; color: var(--dim); }
+  form { display: grid; gap: 10px; margin-top: 8px; }
+  input, button { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 24px; background: none; min-height: 48px; width: 100%; }
+  input { height: 76px; border-radius: 18px; background: var(--card); font-size: 36px; font-weight: 500; text-align: center; letter-spacing: 14px; padding: 0 0 0 14px; }
+  input::placeholder { color: var(--faint); opacity: 1; }
+  button { cursor: pointer; touch-action: manipulation; font-weight: 500; }
+  button:disabled { opacity: .5; }
+  form button { background: var(--text); border-color: var(--text); color: var(--bg); }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  #reply { min-height: 46px; }
+  #reply.bad { color: var(--text); font-weight: 600; }
+</style>
+<main>
+  <svg viewBox="6 6 52 52" width="64" height="64" fill="currentColor" style="justify-self:center" aria-hidden="true"><path d="M35 9a23 23 0 1 0 20 32A19 19 0 0 1 35 9z"/><path d="M37 20.5v17a2 2 0 0 0 3 1.7l14-8.5a2 2 0 0 0 0-3.4l-14-8.5a2 2 0 0 0-3 1.7z"/></svg>
+  <h1>Bedroom TV</h1>
+  <p>Enter the code on the TV to use the remote.</p>
+  <form>
+    <input id="code" aria-label="Code on the TV" placeholder="0000" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" required>
+    <button>Use the remote</button>
+  </form>
+  <button id="show">Show a code on the TV</button>
+  <p id="reply" role="status"></p>
+</main>
+<script>
+  const $ = id => document.getElementById(id);
+  const say = (text, bad) => { $('reply').textContent = text; $('reply').classList.toggle('bad', !!bad); };
+  async function post(path, body) {
+    document.querySelectorAll('button').forEach(b => { b.disabled = true; });
+    try {
+      const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bedroomtv': '1' }, body: JSON.stringify(body) });
+      const data = await r.json();
+      if (r.ok) return data;
+      say(data.error, true);
+    } catch { say("Can't reach the TV. Are you on the Wi-Fi?", true); }
+    finally { document.querySelectorAll('button').forEach(b => { b.disabled = false; }); }
+  }
+  async function join() { if (await post('/api/join', { code: $('code').value })) location.replace('/'); }
+  $('code').oninput = () => { if (/^\d{4}$/.test($('code').value)) join(); };
+  document.forms[0].onsubmit = e => { e.preventDefault(); join(); };
+  $('show').onclick = async () => {
+    const data = await post('/api/code', {});
+    if (data) { say(data.tv === 'on' ? 'Look at the TV.' : 'Turning the TV player on. The code shows up in about half a minute.'); $('code').focus(); }
+  };
+  // Scanning the code on the TV fills it in.
+  const scanned = location.hash.slice(1);
+  if (/^\d{4}$/.test(scanned)) { history.replaceState(null, '', '/'); $('code').value = scanned; join(); }
+</script>
+</html>

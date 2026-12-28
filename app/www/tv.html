@@ -1,0 +1,669 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<title>Bedroom TV</title>
+<style>
+  :root { --spring: linear(0, .009, .035 2.1%, .141, .281 6.7%, .723 12.9%, .938 16.7%, 1.017, 1.077, 1.121, 1.149 24.3%, 1.159, 1.163, 1.161, 1.154 29.9%, 1.129 32.8%, 1.051 39.6%, 1.017 43.1%, .991, .977 51%, .974 53.8%, .975 57.1%, .997 69.8%, 1.003 76.9%, 1.004 83.8%, 1); }
+  html, body { margin: 0; height: 100%; overflow: hidden; }
+  html { background: #26262a; }  /* charcoal, never true black. Not on the body, which would cover the guide */
+  body { font-family: "Nunito Sans", "Noto Sans", sans-serif; font-size: 24px; line-height: 1.35; color: #fff; }
+  h1, p { margin: 0; }
+  [hidden] { display: none !important; }
+  .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .dim { color: rgb(255 255 255 / .74); }
+  #player { width: 100%; height: 100%; border: 0; display: block; pointer-events: none; }
+
+  /* Glass. Blurring the live video made the Pi 3 drop four times as many frames, so the frost is the
+     video's own thumbnail, shrunk to a few pixels and stretched. It's solid, so subtitles never show through the words. The AI's card sits at the top, clear of subtitles.
+     Only transforms and opacity move, and nothing is drawn while a card is away. */
+  .glass {
+    position: fixed; box-sizing: border-box; border-radius: 38px; overflow: hidden;
+    background: #26262a;
+    transition: transform .3s cubic-bezier(.2, .9, .3, 1), opacity .2s ease-out, visibility 0s;  /* longer, or with a glint, and the Pi misses frames */
+  }
+  .glass::before {
+    content: ""; position: absolute; inset: 0; border-radius: inherit; padding: 1.5px; pointer-events: none;
+    background: linear-gradient(140deg, rgb(255 255 255 / .9), rgb(255 255 255 / .12) 30%, rgb(255 255 255 / .08) 65%, rgb(255 255 255 / .6));
+    mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  }
+  .frost { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; }
+  .frost canvas { width: 100%; height: 100%; display: block; }
+  .frost::after {
+    content: ""; position: absolute; inset: 0; border-radius: inherit;
+    background: linear-gradient(165deg, rgb(255 255 255 / .2), rgb(255 255 255 / .02) 40%, rgb(255 255 255 / .1));
+    box-shadow: inset 0 10px 18px -12px rgb(255 255 255 / .55), inset 0 -14px 22px -16px rgb(255 255 255 / .4);
+  }
+  .glass.away { opacity: 0; visibility: hidden; transition: transform .35s ease-in, opacity .3s ease-in, visibility 0s .35s; }
+
+  /* The guide. The video keeps playing in the corner. It jumps there while the guide fades in around it: shrinking
+     it step by step made the Pi 3 miss a third of the frames. */
+  #player { transform-origin: 0 0; }
+  .guide #player { transform: translate(792px, 40px) scale(.3375); }
+  .guide.still #player { visibility: hidden; }
+  #home { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #26262a; }
+  #home:not(.guide *) { visibility: hidden; }
+  #home .info, #home .rows, #home .corner { opacity: 0; will-change: opacity; }
+  .guide #home :is(.info, .rows, .corner) { opacity: 1; transition: opacity .2s; }
+  #home .corner { position: absolute; left: 792px; top: 40px; width: 432px; height: 243px; background: #313136; box-shadow: 0 0 0 2px rgb(255 255 255 / .22); }
+  #home .corner img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #home .info { position: absolute; left: 56px; top: 36px; width: 690px; }
+  #home .info > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
+  #home .info b { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
+  #home .info h1 { margin: 14px 0 6px; font-size: 38px; line-height: 1.2; font-weight: 700; -webkit-line-clamp: 2; }
+  #home .info .line { margin-top: 10px; font-size: 21px; -webkit-line-clamp: 2; }
+  #home .frost { border-radius: 0; }
+  #home .frost::after { background: linear-gradient(rgb(38 38 42 / .3), rgb(38 38 42 / .82) 55%); box-shadow: none; }
+  #home .rows { position: absolute; left: 40px; right: 56px; top: 304px; bottom: 0; overflow: hidden; }
+  #player, #home .list, #home .glow { will-change: transform; }  /* kept ready, so the first move doesn't wait */
+  #home .info, #home .item { contain: layout style; }
+  #home .list { position: relative; transition: transform .35s cubic-bezier(.2, .9, .3, 1); }
+  #home h2 { box-sizing: border-box; height: 46px; margin: 0; padding: 12px 16px 0; font-size: 21px; line-height: 1.3; font-weight: 700; color: rgb(255 255 255 / .8); }
+  #home .glow { position: absolute; left: 0; right: 0; top: 0; height: 64px; border-radius: 20px; background: #fff; transition: transform .28s cubic-bezier(.2, .9, .3, 1); }
+  #home .item { position: relative; box-sizing: border-box; height: 64px; padding: 0 24px 0 10px; display: grid; grid-template-columns: 82px 1fr auto; gap: 20px; align-items: center; font-size: 27px; transition: color .15s; }
+  #home .item img, #home .item svg { box-sizing: border-box; width: 82px; height: 46px; border-radius: 12px; object-fit: cover; display: block; background: rgb(120 120 130 / .35); }
+  #home .item svg { padding: 11px; fill: currentColor; }
+  #home .item span { font-size: 22px; color: rgb(255 255 255 / .66); font-variant-numeric: tabular-nums; transition: color .15s; }
+  #home .item.picked { color: #26262a; font-weight: 700; }
+  #home .item.picked span { color: rgb(38 38 42 / .74); }
+
+  #now { left: 40px; bottom: 40px; max-width: 760px; padding: 16px 34px 16px 16px; display: grid; grid-template-columns: 144px 1fr; gap: 22px; align-items: center; transform-origin: 0 100%; }
+  #now.away { transform: translateY(24px); }
+  #now div { min-width: 0; }
+  #now img { width: 144px; height: 81px; object-fit: cover; border-radius: 22px; display: block; }
+  #now h1 { font-size: 29px; line-height: 1.25; font-weight: 700; }
+  .bar { height: 7px; margin-top: 11px; border-radius: 4px; background: rgb(255 255 255 / .26); overflow: hidden; }
+  .bar i { display: block; height: 100%; border-radius: 4px; background: #fff; transform-origin: 0 0; transform: scaleX(var(--at, 0)); transition: transform .3s ease-out; }
+
+  #next { right: 40px; top: 40px; width: 380px; padding: 14px 24px 14px 14px; border-radius: 34px; display: grid; grid-template-columns: 112px 1fr; gap: 18px; align-items: center; transform-origin: 100% 0; }
+  #next.away { transform: translate(70px, -10px) scale(.88); }
+  #next div:not(.frost) { min-width: 0; }
+  #next img { width: 112px; height: 63px; object-fit: cover; border-radius: 20px; display: block; }
+  #next p { font-size: 19px; line-height: 1.3; }
+  #next h1 { font-size: 22px; line-height: 1.3; font-weight: 700; }
+
+  #vol { top: 40px; right: 40px; width: 340px; padding: 18px 28px; border-radius: 36px; display: grid; grid-template-columns: 34px 1fr 44px; gap: 18px; align-items: center; font-weight: 700; }
+  #vol.away { transform: translateY(-60px) scale(.8); }
+  #code:not(.away) ~ #vol { right: 424px; }
+  #vol svg { width: 34px; height: 34px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+  #vol .bar { height: 12px; margin: 0; border-radius: 6px; }
+  #vol .bar i { border-radius: 6px; }
+  #vol span { text-align: right; font-variant-numeric: tabular-nums; }
+
+  #steps { display: flex; flex-direction: column; left: 40px; top: 40px; width: 800px; padding: 26px 32px 30px; transform-origin: 0 0; }
+  #steps.away { transform: translateY(-70px) scale(.88); }
+  #steps:not(.slim) { animation: open .5s var(--spring); }
+  /* Over the guide, it takes the place of the words beside the video */
+  .guide #steps { width: 728px; }
+  .guide #steps.slim { width: auto; max-width: 728px; }
+  #home .info { transition: opacity .2s; }
+  .guide:has(#steps:not(.away)) #home .info { opacity: 0; }
+  @keyframes open { from { transform: scale(.93); } }
+  /* One line while the AI works. It opens up once there's something to read or pick. */
+  #steps.slim { flex-direction: row; align-items: center; gap: 16px; width: auto; max-width: 800px; padding: 15px 28px; border-radius: 32px; }
+  #steps.slim > :not(.frost, h1, section) { display: none; }
+  #steps.slim h1 { flex: 0 1 auto; min-width: 0; max-width: 340px; margin: 0; font-size: 24px; display: block; white-space: nowrap; text-overflow: ellipsis; }
+  #steps.slim section { flex: 1; min-width: 0; }
+  #steps.slim section p { display: flex; align-items: center; }
+  #steps.slim section p::after { flex: none; }
+  #steps h1 { font-size: 32px; line-height: 1.25; font-weight: 700; margin-bottom: 4px; }
+  #steps section p { animation: rise .5s var(--spring); }
+  #steps section { color: rgb(255 255 255 / .74); }
+  #steps .work p:last-child::after { content: ""; display: inline-block; width: 11px; height: 11px; margin-left: 14px; border-radius: 50%; background: #fff; animation: beat .7s ease-in-out infinite alternate; }
+  #steps .reply { font-size: 28px; line-height: 1.35; margin-top: 6px; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+  #steps .row { display: grid; grid-template-columns: repeat(6, 1fr); gap: 14px; margin-top: 20px; }
+  #steps .row:empty { display: none; }
+  #steps img { width: 100%; aspect-ratio: 16 / 9; object-fit: cover; border-radius: 15px; display: block; background: rgb(255 255 255 / .15); animation: pop .6s var(--spring) backwards; animation-delay: calc(var(--n) * 60ms); transition: transform .7s var(--spring), opacity .3s; }
+  #steps .picked { transform: scale(1.13); box-shadow: 0 0 0 3px #fff; }
+  #steps .passed { opacity: .38; transform: scale(.94); }
+  /* Scrolling the suggestions with the knob */
+  #steps .choice { margin-top: 20px; }
+  #steps .choice h2 { margin: 0; font-size: 30px; line-height: 1.3; font-weight: 700; }
+  #steps .choice p { display: flex; justify-content: space-between; gap: 24px; }
+  #steps .choice span:last-child { flex: none; }
+  /* While the remote's knob is held */
+  #steps .ear { display: flex; align-items: center; gap: 16px; margin-top: 6px; }
+  #steps .bars { display: flex; align-items: center; gap: 5px; height: 32px; }
+  #steps .bars i { width: 6px; height: 32px; border-radius: 4px; background: #fff; transform: scaleY(var(--up, .18)); transition: transform .14s ease-out; }
+  #steps .bars.still i { animation: beat .6s ease-in-out infinite alternate; }
+  #steps .talk { font-size: 36px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+  #steps .talk.waiting { font-weight: 600; color: rgb(255 255 255 / .74); }
+  /* Talking about a suggestion: it stays put, and your words go under it */
+  #steps.follow .ear { order: 1; margin: 22px 0 6px; padding-top: 20px; border-top: 1.5px solid rgb(255 255 255 / .22); }
+  #steps .again { order: 2; font-size: 34px; line-height: 1.25; font-weight: 700; }
+  @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
+  @keyframes pop { from { transform: scale(.5); opacity: 0; } }
+  @keyframes beat { from { opacity: .25; transform: scale(.7); } }
+
+  #code { right: 40px; top: 40px; bottom: 40px; width: 360px; padding: 0 36px; border-radius: 48px; text-align: center; display: flex; flex-direction: column; justify-content: center; }
+  #code.away { transform: translateX(80px) scale(.92); }
+  #code h1 { font-size: 34px; line-height: 1.15; font-weight: 700; margin-bottom: 6px; }
+  #code img { width: 250px; display: block; border-radius: 28px; margin: 24px auto 20px; }
+  #code b { display: block; font-size: 72px; line-height: 1.15; letter-spacing: 10px; padding-left: 10px; }
+
+  #msg { position: fixed; inset: 0; display: grid; place-content: center; justify-items: center; gap: 26px; background: #26262a; font-size: 30px; font-weight: 600; text-align: center; padding: 0 160px; transition: opacity .7s ease-out, visibility 0s; }
+  #msg.away { opacity: 0; visibility: hidden; transition: opacity .7s ease-out, visibility 0s .7s; }
+  #msg svg { width: 116px; fill: #fff; animation: float 2.4s ease-in-out infinite alternate; }
+  #msg.away svg { animation: none; }
+  @keyframes float { from { transform: translateY(8px) rotate(-5deg); } to { transform: translateY(-8px) rotate(4deg); } }
+  @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
+</style>
+<div id="player"></div>
+<div id="home"><div class="info"><p class="dim"><b></b><span></span></p><h1></h1><p class="dim"></p><p class="dim line"></p></div><div class="corner"><img alt="" hidden></div><div class="rows"><div class="list"><div class="glow"></div></div></div></div>
+<template id="spark"><svg viewBox="0 0 24 24"><path d="M12 1.500c1 6.300 4.200 9.500 10.500 10.500-6.300 1-9.500 4.200-10.500 10.500C11 16.200 7.800 13 1.500 12 7.800 11 11 7.800 12 1.500z"/></svg></template>
+<div id="msg"><svg viewBox="6 6 52 52" aria-hidden="true"><path d="M35 9a23 23 0 1 0 20 32A19 19 0 0 1 35 9z"/><path d="M37 20.5v17a2 2 0 0 0 3 1.700l14-8.500a2 2 0 0 0 0-3.400l-14-8.500a2 2 0 0 0-3 1.700z"/></svg><p>One moment…</p></div>
+<div id="now" class="glass away"><img alt=""><div><h1 class="cut"></h1><p class="cut dim"></p><div class="bar"><i></i></div></div></div>
+<div id="next" class="glass away"><img alt=""><div><p class="dim"></p><h1 class="cut"></h1><p class="cut dim"></p></div></div>
+<div id="code" class="glass away"><h1>Grab the remote</h1><p class="dim">Join the Wi-Fi, then scan</p><img alt=""><p class="dim">or enter this code at</p><p><span></span></p><b></b></div>
+<div id="vol" class="glass away"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></svg><div class="bar"><i></i></div><span></span></div>
+<div id="steps" class="glass away"><h1 class="talk"></h1><div class="ear" hidden><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><p class="dim"></p></div><section></section><p class="reply" hidden></p><div class="row"></div><p class="again" hidden></p><div class="choice" hidden><h2 class="cut"></h2><p class="dim"><span class="cut"></span><span></span></p></div></div>
+<script>
+  const $ = id => document.getElementById(id);
+  // Full-screen words, or nothing
+  const tell = words => { if (words) $('msg').querySelector('p').textContent = words; $('msg').classList.toggle('away', !words); };
+  // The frost in the glass: a tiny copy of the video's thumbnail, darkened so white text reads
+  const frosts = [...document.querySelectorAll('.glass, #home')].map(card => {
+    const box = document.createElement('div'), c = document.createElement('canvas');
+    box.className = 'frost'; c.width = 12; c.height = 7;
+    box.append(c); card.prepend(box);
+    return c.getContext('2d');
+  });
+  const frost = img => frosts.forEach(g => {
+    g.fillStyle = '#4a4a50'; g.fillRect(0, 0, 12, 7);
+    if (img) { g.imageSmoothingQuality = 'high'; g.drawImage(img, 0, 0, 12, 7); }
+    g.fillStyle = 'rgb(38 38 42 / .68)'; g.fillRect(0, 0, 12, 7);
+  });
+  frost();
+  let frosted;
+  const frostFor = id => {
+    if (!id || id === frosted) return;
+    frosted = id;
+    const img = new Image();
+    img.onload = () => { if (frosted === id) frost(img); };
+    img.src = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+  };
+  // Show a glass card for a while
+  const timers = {};
+  const show = (id, ms) => {
+    $(id).classList.remove('away');
+    clearTimeout(timers[id]);
+    timers[id] = setTimeout(hide, ms, id);
+  };
+  const hide = id => { clearTimeout(timers[id]); $(id).classList.add('away'); };
+  const away = id => $(id).classList.contains('away');
+
+  let list, player, errors = 0, problem = null;
+  // Videos picked one by one, played in order. YouTube's own queue sometimes restarts the old playlist.
+  let picks = null, at = 0;
+  let mixed = false;  // the queue started from a playlist that's still loaded
+
+  // Some owners only allow their videos on youtube.com. The add-on in app/youtube opens those there.
+  let addon = false, site = null, siteTimer;
+  const toSite = m => postMessage({ toSite: m }, location.origin);
+  const openSite = (id, from = 0) => {
+    leaveHome(); held = false;
+    site = { id, playing: false, title: '', pausedAt: 0 };
+    toSite({ open: id, from });
+    clearTimeout(siteTimer);
+    siteTimer = setTimeout(() => { if (site && !site.started) { errors++; commands.next(); } }, 60000);
+  };
+  const closeSite = () => {
+    clearTimeout(siteTimer);
+    if (site) { site = null; toSite({ close: true }); }
+  };
+  // A small picture of the video for the live view
+  const YOUTUBE = 'https://www.youtube.com';
+  const handOver = m => { fetch('/api/frame', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bedroomtv': '1' }, body: JSON.stringify(m) }).catch(() => {}); };
+  addEventListener('message', e => { if (e.origin === YOUTUBE && e.data && typeof e.data.frame === 'string') handOver(e.data); });
+  addEventListener('message', e => { if (e.origin === YOUTUBE && e.data && e.data.ad && !site) adBeat(e.data); });
+  addEventListener('message', e => {
+    const m = e.source === window && e.data && e.data.fromSite;
+    if (!m) return;
+    if (m.ready) { addon = true; return; }
+    if (typeof m.frame === 'string') return handOver(m);
+    if (!site || m.id !== site.id) return;
+    if (m.ad) return adBeat(m);
+    if (m.ended) return commands.next();
+    // A pause gets lost while the page loads or an ad gives way to the video, so send it again.
+    if (m.playing && (inHome || Date.now() - site.pausedAt < 45000)) toSite({ cmd: 'pause' });
+    Object.assign(site, { playing: m.playing, title: m.title, at: m.at, length: m.length });
+    if (m.playing) { site.started = true; errors = 0; problem = null; }
+    report();
+  });
+
+  // What's playing, shown when the video changes and when someone uses the remote
+  let shown, working = false, listening = false, choosing = 0;  // choosing: until when
+  const drawNow = () => {
+    const at = site ? site.at : player.getCurrentTime(), length = site ? site.length : player.getDuration();
+    $('now').querySelector('i').style.setProperty('--at', length ? Math.min(1, at / length) : 0);
+  };
+  const showNow = ms => {
+    const video = site || player.getVideoData() || {}, id = site ? site.id : video.video_id;
+    if (inHome || !id || !video.title || !away('steps')) return;
+    const img = $('now').querySelector('img'), src = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+    if (img.src !== src) img.src = src;
+    $('now').querySelector('h1').textContent = video.title;
+    $('now').querySelector('p').textContent = [video.author, picks && picks.length > 1 && `${at + 1} of ${picks.length}`].filter(Boolean).join(' · ');
+    drawNow();
+    show('now', ms);
+  };
+  setInterval(() => { if (!away('now')) drawNow(); }, 500);
+
+  // What's coming: when something joins the queue, and near the end of each video in it
+  const showNext = async (id, label, under, ms) => {
+    let title = '';
+    try { title = ((await (await fetch('/api/state')).json()).queue.find(q => q.id === id) || {}).title; } catch {}
+    if (!away('code')) return;
+    const card = $('next'), [first, last] = card.querySelectorAll('p');
+    card.querySelector('img').src = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+    first.textContent = label;
+    card.querySelector('h1').textContent = title || 'Another video';
+    last.textContent = under; last.hidden = !under;
+    show('next', ms);
+  };
+  const showAdded = async spot => {
+    const id = picks[spot], before = spot - at - 1;
+    await report();  // so the Pi knows the queue, and with it the title
+    showNext(id, 'Added to the queue', before > 0 ? `After ${before} more` : 'Right after this one', 5000);
+  };
+  // The guide: over the video, and by itself when nothing was asked for
+  // In the guide the video is paused, and in full screen it plays. A youtube.com video stays open behind the guide.
+  let inHome = false, idle = true, tiles = [], spotted = 0;  // idle: nothing on
+  const still = () => document.body.classList.toggle('still', idle || inHome && !!site);
+  const goHome = ended => {
+    if (ended) closeSite();
+    else if (site) { toSite({ hide: true }); site.playing = false; site.pausedAt = Date.now(); toSite({ cmd: 'pause' }); }
+    else player.pauseVideo();
+    held = !ended;
+    if (ended) { idle = true; picks = null; player.stopVideo(); }
+    inHome = true;
+    hide('now'); hide('next');
+    document.body.classList.add('guide'); still();
+    report();
+  };
+  const leaveHome = () => { inHome = idle = false; document.body.classList.remove('guide', 'still'); };
+  const clock = date => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/ .M$/, '');
+  const long = s => s === 0 ? 'Live' : !s ? '' : [...(s >= 3600 ? [Math.floor(s / 3600)] : []), Math.floor(s % 3600 / 60), Math.floor(s % 60)].map((n, i) => i ? String(n).padStart(2, '0') : n).join(':');
+  // The time now, and when each video in the queue starts
+  const tick = () => {
+    if (!inHome) return;
+    const now = new Date(), top = $('home').querySelector('.info p');
+    top.querySelector('b').textContent = clock(now);
+    top.querySelector('span').textContent = ' · ' + now.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
+    let starts = null;
+    for (const t of tiles) {
+      if (t.kind === 'now') {
+        const left = idle || !t.length ? null : site ? site.length - site.at : player.getDuration() - player.getCurrentTime();
+        starts = left > 0 ? +now + left * 1000 : null;
+      }
+      t.el.lastChild.textContent = [t.kind === 'queued' && starts && `at ${clock(new Date(starts))}`, long(t.length)].filter(Boolean).join(' · ');
+      if (t.kind === 'queued') starts = starts && t.length ? starts + t.length * 1000 : null;
+    }
+  };
+  setInterval(tick, 5000);
+  // Rows under their section's name. y is where each one sits, for the highlight and the scrolling.
+  let tall = 0;
+  const buildHome = items => {
+    const list = $('home').querySelector('.list'), all = [list.querySelector('.glow')];
+    let row;
+    tall = 0;
+    tiles = items.map(i => {
+      if (i.row !== row) {
+        const name = document.createElement('h2');
+        name.textContent = row = i.row; all.push(name); tall += 46;
+      }
+      const el = document.createElement('div'), title = document.createElement('div');
+      el.className = 'item'; title.className = 'cut'; title.textContent = i.title;
+      let art;
+      if (i.picture.startsWith('https://i.ytimg.com/')) { art = new Image(); art.alt = ''; art.src = i.picture.replace('/mqdefault.', '/default.'); }  // the smallest one
+      else { art = $('spark').content.firstElementChild.cloneNode(true); }
+      el.append(art, title, document.createElement('span')); all.push(el);
+      const y = tall;
+      tall += 64;
+      return { ...i, el, y };
+    });
+    list.replaceChildren(...all);
+    tick();
+  };
+  const drawHome = starting => {
+    const item = tiles[spotted], [, title, about, line] = $('home').querySelector('.info').children, img = $('home').querySelector('.corner img');
+    title.textContent = item ? item.title : 'What do you want to watch?';
+    about.textContent = !item ? 'Hold the knob and say it, or use your phone' : starting ? 'Starting…' : [item.about, long(item.length)].filter(Boolean).join(' · ');
+    line.textContent = item && item.line || '';
+    // Under a playing video nobody sees it
+    const picture = document.body.classList.contains('still') && item && item.picture.startsWith('https://i.ytimg.com/') ? item.picture : '';
+    img.hidden = !picture;
+    if (picture && img.src !== picture) img.src = picture;
+    tiles.forEach(t => t.el.classList.toggle('picked', t === item));
+    const list = $('home').querySelector('.list'), glow = list.querySelector('.glow'), room = 720 - 304 - 20;
+    glow.hidden = !item;
+    if (!item) return;
+    glow.style.transform = `translateY(${item.y}px)`;
+    list.style.transform = `translateY(${-Math.max(0, Math.min(item.y - 156, tall - room))}px)`;
+  };
+
+  // A request that lands while the starting playlist is still loading can lose to it. Ask again.
+  let wrong = 0, again = 0;
+  setInterval(() => {
+    if (!picks || site || mixed || idle || !player || !player.getVideoData) return;
+    const id = (player.getVideoData() || {}).video_id;
+    if (id === picks[at]) { wrong = 0; if (player.getCurrentTime() > 20) again = 0; return; }
+    if (!id || player.getPlayerState() !== YT.PlayerState.PLAYING || ++wrong < 2 || again > 2) return;
+    wrong = 0; again++;
+    playPick();
+  }, 1000);
+  // Nothing should leave the TV stuck. When an ad or a video stops moving and nobody paused it, press play. If that
+  // doesn't help, load it again where it was, twice, then try the next one. If that hangs too, keep loading it again.
+  let held = false, adSeen = 0, moved = Date.now(), lastAt = -1, good = { at: 0 }, tries = 0, loaded = 0, skippedOn = false;
+  const going = () => {
+    moved = Date.now();
+    if (moved - loaded > 40000) { tries = 0; skippedOn = false; }
+  };
+  const adBeat = m => { adSeen = Date.now(); if (m.moving) going(); };
+  const reload = (id, from) => {
+    if (site) openSite(id, from);
+    else if (picks) player.loadVideoById(picks[at], from);
+    else player.playVideoAt(player.getPlaylistIndex());
+  };
+  const unstick = () => {
+    if (!player || !player.getPlayerState || idle || held || site && !site.started) { moved = Date.now(); return; }
+    const inAd = Date.now() - adSeen < 3000, now = site ? site.at : player.getCurrentTime(), id = site ? site.id : (player.getVideoData() || {}).video_id;
+    if (!inAd) {
+      // Paused by YouTube, or over
+      if (site ? !site.playing : [YT.PlayerState.PAUSED, YT.PlayerState.ENDED].includes(player.getPlayerState())) { moved = Date.now(); return; }
+      if (now !== lastAt) {
+        if (now > 0) { good = { id, at: now }; going(); }
+        lastAt = now;
+      }
+    }
+    const stuck = Date.now() - moved;
+    if (stuck < 10000) return;
+    if (stuck < 25000) { if (site) toSite({ cmd: 'play' }); else player.playVideo(); return; }
+    moved = loaded = Date.now();
+    if (++tries > 2 && !skippedOn && (!picks || at + 1 < picks.length)) { tries = 0; skippedOn = true; return commands.next(); }
+    reload(id, good.id === id ? good.at : 0);
+  };
+  setInterval(unstick, 1000);
+  let told;  // the video that already had its "Up next"
+  setInterval(() => {
+    if (!player || !player.getCurrentTime || !picks || inHome || at + 1 >= picks.length) return;
+    const length = site ? site.length : player.getDuration(), now = site ? site.at : player.getCurrentTime();
+    const playing = site ? site.playing : player.getPlayerState() === YT.PlayerState.PLAYING;
+    const key = at + picks[at], left = length - now;
+    if (left > 20) { if (told === key) told = null; return; }
+    if (!playing || told === key || length < 60 || left < 3) return;
+    told = key;
+    showNext(picks[at + 1], 'Up next', '', left * 1000);
+  }, 1000);
+
+  const report = () => {
+    const playing = !idle && (site ? site.playing : [YT.PlayerState.PLAYING, YT.PlayerState.BUFFERING].includes(player.getPlayerState()));
+    const video = site || !idle && player.getVideoData() || {};
+    const id = site ? site.id : video.video_id;
+    frostFor(id);
+    if (playing && id && video.title && id !== shown) { shown = id; hide('next'); if (!working && Date.now() > choosing) hide('steps'); showNow(7000); }
+    return fetch('/api/report', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Bedroomtv': '1' },
+      body: JSON.stringify({
+        playing, id, title: video.title || '', channel: video.author || '', error: problem, list: picks || idle ? null : list, home: inHome,
+        at: idle ? null : site ? site.at : player.getCurrentTime(), length: idle ? null : site ? site.length : player.getDuration(), picks, spot: at,
+      }),
+    }).catch(() => {});
+  };
+
+  const playList = id => {
+    if (!id) return goHome(true);
+    held = false; closeSite(); leaveHome();
+    list = id; picks = null; mixed = false; errors = 0; problem = null;
+    player.loadPlaylist({ listType: 'playlist', list: id });
+  };
+
+  const playPick = () => { closeSite(); leaveHome(); held = false; mixed = false; player.loadVideoById(picks[at]); };
+
+  // After the last one it's back to the home screen. A playlist goes round.
+  const step = by => {
+    held = false;
+    if (idle) return goHome(true);
+    if (picks && at + by >= picks.length) { closeSite(); return goHome(true); }
+    closeSite(); leaveHome();
+    if (!picks) return by > 0 ? player.nextVideo() : player.previousVideo();
+    at = Math.max(0, at + by);
+    playPick();
+  };
+
+  const commands = {
+    play: () => {
+      held = false;
+      if (inHome) return idle ? playList(list) : commands.home({ close: true });
+      showNow(2500); if (!site) return player.playVideo(); site.pausedAt = 0; toSite({ cmd: 'play' }); },
+    pause: () => { held = true; showNow(6000); if (!site) return player.pauseVideo(); site.pausedAt = Date.now(); toSite({ cmd: 'pause' }); },
+    next: () => step(1),
+    previous: () => step(-1),
+    playlist: c => playList(c.id),
+    queue: c => { leaveHome(); picks = c.ids; at = c.at || 0; errors = 0; problem = null; playPick(); },
+    jump: c => { if (picks && c.to < picks.length) { leaveHome(); at = c.to; playPick(); } },
+    add: c => {
+      if (!picks) {
+        const now = idle ? null : site ? site.id : (player.getVideoData() || {}).video_id;
+        if (!now) return commands.queue({ ids: [c.id] });
+        picks = [now]; at = 0; mixed = !site;
+      }
+      if (picks.length >= 50) return report();
+      const spot = c.next ? at + 1 : picks.length;
+      picks.splice(spot, 0, c.id);
+      showAdded(spot);
+    },
+    // Right away, with the rest of the queue after it
+    now: c => {
+      if (idle || !picks) return commands.queue(c);
+      picks = [...picks.slice(0, at + 1), ...c.ids, ...picks.slice(at + 1).filter(id => !c.ids.includes(id))];
+      leaveHome(); at++; errors = 0; problem = null;
+      playPick();
+    },
+    takeout: c => { if (picks) { picks = picks.filter((id, n) => n <= at || !c.ids.includes(id)); hide('next'); report(); } },
+    remove: c => {
+      if (!picks || picks[c.spot] !== c.id) return;  // it moved in the meantime
+      picks.splice(c.spot, 1);
+      if (!picks.length) return goHome(true);
+      if (c.spot === at) { at %= picks.length; playPick(); }
+      else if (c.spot < at) at--;
+      report();
+    },
+    raise: c => {
+      const up = c.spot - 1;
+      if (!picks || up < 0 || picks[c.spot] !== c.id) return;
+      [picks[up], picks[c.spot]] = [picks[c.spot], picks[up]];
+      if (at === c.spot) at = up; else if (at === up) at = c.spot;
+      report();
+    },
+    seek: c => {
+      if (site) return toSite({ cmd: 'seek', to: c.to });
+      player.seekTo(c.to, true);
+      setTimeout(() => { report(); showNow(3000); }, 400);
+    },
+    video: c => commands.queue({ ids: [c.id] }),
+  };
+
+  // The remote's knob is held: your voice as bars, and your words as they're heard. Then the AI's steps take over the card.
+  let earTimer;
+  commands.hear = ({ step, label, words, follow }) => {
+    $('steps').classList.remove('slim');
+    const steps = $('steps'), h1 = steps.querySelector('h1'), bars = steps.querySelector('.bars');
+    listening = step === 'listening';
+    working = listening || step === 'working';
+    steps.querySelector('.ear').hidden = false;
+    steps.querySelector('.ear p').textContent = listening || step === 'over' ? label : 'One moment';
+    clearTimeout(earTimer);
+    steps.classList.toggle('follow', follow);
+    bars.hidden = step === 'over';
+    bars.classList.toggle('still', !listening);
+    const again = steps.querySelector('.again');
+    again.hidden = !follow;
+    if (follow) {
+      again.textContent = words && `“${words}”` || (listening ? '“Yes”, “no” or anything else' : 'One moment');
+      choosing = Date.now() + 25000;
+      if (!working) earTimer = setTimeout(endEar, 4000);
+      return show('steps', working ? 90000 : 25000);
+    }
+    choosing = 0;
+    for (const part of ['section', '.reply', '.row', '.choice']) steps.querySelector(part).hidden = true;
+    h1.className = words ? 'talk' : 'talk waiting';
+    h1.textContent = words && step !== 'over' ? `“${words}”` : words || (listening ? 'What do you want to watch?' : 'One moment');
+    hide('now');
+    show('steps', working ? 30000 : step === 'said' ? 2500 : 4000);
+  };
+  const endEar = () => { $('steps').classList.remove('follow'); for (const part of ['.ear', '.again']) $('steps').querySelector(part).hidden = true; };
+  const shape = [.5, .8, 1, .75, .45];
+  commands.level = ({ level }) => {
+    if (listening) $('steps').querySelectorAll('.bars i').forEach((bar, n) => bar.style.setProperty('--up', .18 + .82 * level * shape[n]));
+  };
+
+  let drawing = null, built = null;
+  commands.home = ({ open, close, items, spot, starting }) => {
+    if (close) {
+      if (!inHome || idle) return;
+      held = false; leaveHome();
+      if (!site) return player.playVideo();
+      site.pausedAt = 0;
+      toSite({ show: site.id, from: site.at || 0 });
+      return toSite({ cmd: 'play' });
+    }
+    if (open && !inHome) goHome();
+    if (!inHome) return;
+    const same = items && JSON.stringify(items);
+    if (items && same !== built) { built = same; buildHome(items); }
+    else if (open) tick();
+    spotted = spot;
+    // A quick spin sends more turns than the TV can show, so each picture only draws the latest.
+    if (!drawing) requestAnimationFrame(() => { const late = drawing; drawing = null; if (inHome) drawHome(late.starting); });
+    drawing = { starting };
+  };
+
+  commands.dismiss = () => { listening = working = false; choosing = 0; hide('steps'); };
+
+  // Thumbnails for one page of the row
+  const fill = (row, videos) => {
+    const ids = videos.map(r => r.id).join();
+    if (row.dataset.key === ids) return;
+    row.dataset.key = ids;
+    row.replaceChildren(...videos.filter(r => r.picture.startsWith('https://i.ytimg.com/')).slice(0, 6).map((r, n) => {
+      const img = document.createElement('img'); img.src = r.picture; img.alt = r.title; img.dataset.id = r.id; img.style.setProperty('--n', n); return img;
+    }));
+  };
+
+  commands.frame = () => site ? toSite({ frame: true }) : player.getIframe().contentWindow.postMessage({ wantFrame: true }, YOUTUBE);
+
+  // The knob scrolls these, six at a time, and a press plays the one that stands out
+  commands.choose = ({ items, spot, seconds, starting }) => {
+    if (listening || working) return;
+    const steps = $('steps'), row = steps.querySelector('.row'), box = steps.querySelector('.choice'), page = spot - spot % 6, video = items[spot];
+    choosing = starting ? 0 : Date.now() + seconds * 1000;
+    steps.classList.remove('slim');
+    fill(row, items.slice(page, page + 6));
+    for (const img of row.children) img.className = img.dataset.id === video.id ? 'picked' : 'passed';
+    endEar();
+    row.hidden = box.hidden = false;
+    box.querySelector('h2').textContent = video.title;
+    const [channel, hint] = box.querySelectorAll('span');
+    channel.textContent = video.channel;
+    hint.textContent = starting ? 'Starting…' : `${spot + 1} of ${items.length} · Press to play`;
+    hide('now');
+    show('steps', starting ? 9000 : seconds * 1000);
+  };
+
+  commands.steps = ({ steps: s }) => {
+    if (listening) return;
+    choosing = 0; $('steps').querySelector('.choice').hidden = true;
+    const steps = $('steps'), lines = steps.querySelector('section'), row = steps.querySelector('.row'), reply = steps.querySelector('.reply');
+    endEar(); row.hidden = false;
+    steps.querySelector('h1').className = 'talk';
+    steps.querySelector('h1').textContent = `“${s.asked}”`;
+    const last = s.lines.length || s.done ? s.lines.slice(-1) : ['One moment'], key = s.asked + s.lines.length;
+    if (lines.dataset.key !== key) {
+      lines.dataset.key = key;
+      lines.replaceChildren(...last.map(line => { const p = document.createElement('p'); const words = document.createElement('span'); p.className = words.className = 'cut'; words.textContent = line.replace('YouTube for ', ''); p.append(words); return p; }));
+    }
+    lines.className = s.done ? '' : 'work';
+    // An answer takes the place of the steps. A suggestion shows both. Once something plays, its own card takes over.
+    const offer = (s.cards || []).some(c => c.did === 'offer' || c.did === 'add' && c.ask);
+    const answer = s.done && (!s.picked || offer) && s.reply;
+    working = !s.done;
+    steps.classList.toggle('slim', !answer);
+    reply.hidden = !answer; lines.hidden = !!answer;
+    reply.textContent = answer || '';
+    fill(row, s.results);
+    for (const img of row.children) img.className = !s.picked ? '' : img.dataset.id === s.picked ? 'picked' : 'passed';
+    hide('now');
+    show('steps', !s.done ? 60000 : answer ? 5000 + answer.length * 55 : 6000);
+  };
+
+  commands.volume = ({ level }) => {
+    $('vol').querySelector('span').textContent = level;
+    $('vol').querySelector('i').style.setProperty('--at', level / 100);
+    show('vol', 1800);
+  };
+
+  commands.hidecode = () => hide('code');
+  commands.code = c => {
+    const img = $('code').querySelector('img');
+    img.hidden = !c.qr;
+    if (c.qr) img.src = c.qr;
+    $('code').querySelector('b').textContent = c.code;
+    $('code').querySelector('span').textContent = c.url;
+    hide('next');
+    show('code', 90000);
+  };
+
+  function onYouTubeIframeAPIReady() {
+    player = new YT.Player('player', {
+      width: '100%', height: '100%',
+      playerVars: { ...(list ? { listType: 'playlist', list } : {}), autoplay: 0, loop: 1, rel: 0 },
+      events: {
+        onReady: () => {
+          tell('');
+          goHome(true);
+          const line = new EventSource('/api/events');
+          line.onopen = () => report();  // a server that just restarted doesn't know what's on
+          line.onmessage = e => {
+            const c = JSON.parse(e.data);
+            if (commands[c.cmd]) commands[c.cmd](c);
+          };
+          setInterval(report, 5000);
+          // Right after an update, this page can open before the browser has the add-on. Opening it again fixes that.
+          setTimeout(() => {
+            const again = +sessionStorage.getItem('again') || 0;
+            if (addon) sessionStorage.removeItem('again');
+            else if (idle && again < 3) { sessionStorage.setItem('again', again + 1); location.reload(); }
+          }, 8000);
+        },
+        onStateChange: e => {
+          if (idle || inHome && !site) { if (e.data === YT.PlayerState.PLAYING) player.pauseVideo(); return report(); }
+          if (e.data === YT.PlayerState.PLAYING) { errors = 0; problem = null; tell(''); if (!picks) player.setLoop(true); }
+          // The old playlist moved on by itself, so go to the queue's next one instead.
+          if (mixed && e.data === YT.PlayerState.PLAYING && player.getVideoData().video_id !== picks[at]) return step(1);
+          if (e.data === YT.PlayerState.ENDED && picks && !site) step(1);
+          if (!site) report();
+        },
+        // Some videos can't be embedded. Skip them, but stop after 10 in a row.
+        onError: e => {
+          if (idle) return;
+          const id = picks ? picks[at] : (player.getPlaylist() || [])[player.getPlaylistIndex()];
+          if (addon && id && (e.data === 101 || e.data === 150)) return openSite(id);
+          if (++errors < 10) setTimeout(commands.next, 2000);
+          else tell(problem = `YouTube won't play these (error ${e.data})`);
+          report();
+        },
+      },
+    });
+  }
+
+  const retry = () => { tell('No internet. Retrying…'); setTimeout(() => location.reload(), 10000); };
+
+  fetch('/api/state').then(r => r.json()).then(s => {
+    list = s.start;
+    const el = document.createElement('script');
+    el.src = 'https://www.youtube.com/iframe_api';
+    el.onerror = retry;
+    document.head.append(el);
+  }).catch(retry);
+</script>

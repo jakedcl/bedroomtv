@@ -1,0 +1,909 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#242427" media="(prefers-color-scheme: dark)">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Bedroom TV">
+<link rel="icon" href="/icon.png">
+<link rel="apple-touch-icon" href="/icon.png">
+<title>Bedroom TV</title>
+<style>
+  :root {
+    color-scheme: light dark; --quick: .15s ease-out;
+    --bg: #fff; --card: #fff; --soft: #efefef; --line: #dedede; --text: #2b2b2f; --dim: #68686c;
+    --tile1: #2b2b2f; --tile2: #4b4b50; --tile3: #6f6f74; --tile4: #e4e4e4;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #242427; --card: #2d2d31; --soft: #3c3c41; --line: #434348; --text: #fafafa; --dim: #b2b2b6;
+      --tile1: #fafafa; --tile2: #c4c4c4; --tile3: #5a5a5f; --tile4: #3a3a3f;
+    }
+  }
+  /* What's on the TV is always light on black */
+  #mini, #player { --bg: #2b2b2f; --card: #37373c; --soft: #48484e; --line: #4a4a50; --text: #fafafa; --dim: #b8b8bc; color: var(--text); }
+  @media (prefers-color-scheme: dark) { #mini, #player { --bg: #323236; --card: #3c3c41; --soft: #4d4d53; --line: #505056; --dim: #bcbcc0; } }
+  * { box-sizing: border-box; min-width: 0; }
+  [hidden] { display: none !important; }
+  html, body { height: 100%; overflow: hidden; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.45 system-ui, sans-serif; overflow-wrap: break-word; -webkit-tap-highlight-color: transparent; }
+  h1, h2, p, ul { margin: 0; padding: 0; font-weight: inherit; font-size: inherit; }
+  ul { list-style: none; }
+  button, input { font: inherit; color: inherit; border: 0; background: none; padding: 0; }
+  button { cursor: pointer; touch-action: manipulation; transition: background var(--quick), opacity var(--quick); }
+  button:disabled { opacity: .35; cursor: default; }
+  :focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+  svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; display: block; }
+  svg.solid { fill: currentColor; stroke: none; }
+  img { display: block; object-fit: cover; background: var(--soft); }
+  .cut { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tap { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; flex: none; }
+  .main { background: var(--text); color: var(--bg); border-radius: 50%; }
+
+  #app { height: 100dvh; display: grid; grid-template: auto 1fr auto / minmax(0, 1fr); }
+  .wide { width: 100%; max-width: 720px; margin: 0 auto; padding-left: 16px; padding-right: 16px; }
+
+  #top { min-height: 44px; display: flex; align-items: center; padding: calc(4px + env(safe-area-inset-top)) 8px 4px 16px; }
+  #top h1 { flex: 1; font-weight: 600; display: flex; align-items: center; gap: 9px; }
+  #top h1 svg { width: 24px; height: 24px; }
+
+  /* The conversation */
+  #thread { grid-area: 2 / 1 / 4 / 2; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(var(--dock, 180px) + 32px); -webkit-mask-image: linear-gradient(to bottom, transparent, #000 14px); mask-image: linear-gradient(to bottom, transparent, #000 14px); }
+  #hello { min-height: 100%; display: grid; align-content: center; justify-items: center; gap: 20px; padding-top: 20px; padding-bottom: 20px; text-align: center; }
+  #hello h2 { font: 400 30px/1.2 ui-serif, Georgia, serif; letter-spacing: -.01em; text-wrap: balance; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  #hello .intro { max-width: 400px; margin-top: -8px; color: var(--dim); font-size: 15.5px; line-height: 1.45; text-wrap: balance; }
+  #hello .line { max-width: 400px; margin-bottom: -8px; font-size: 15px; font-weight: 500; text-wrap: balance; }
+  #hello .line:empty { display: none; }
+  /* A little narrower than the words above, so the heading leads */
+  #hello .chips { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; width: 100%; max-width: 284px; }
+  #hello .chips button { min-height: 60px; padding: 10px 12px; border: 0; border-radius: 14px; text-align: left; align-self: stretch; display: flex; align-items: flex-end; font-weight: 600; font-size: 14px; line-height: 1.3; }
+  #hello .chips :nth-child(1) { background: var(--tile1); color: var(--bg); }
+  #hello .chips :nth-child(2) { background: var(--tile2); color: var(--bg); }
+  #hello .chips :nth-child(3) { background: var(--tile3); color: #fff; }
+  #hello .chips :nth-child(4) { background: var(--tile4); color: var(--text); }
+  .chips button { min-height: 44px; padding: 0 16px; border: 1px solid var(--line); border-radius: 22px; font-size: 15px; }
+  article { padding-top: 14px; padding-bottom: 14px; display: grid; gap: 10px; }
+  .you { justify-self: end; max-width: 85%; padding: 9px 15px; border-radius: 20px; background: var(--text); color: var(--bg); }
+  .work { color: var(--dim); font-size: 14.5px; display: grid; gap: 2px; }
+  .work li { animation: in .2s ease-out; }
+  .busy::after { content: ""; display: inline-block; width: 7px; height: 7px; margin-left: 8px; border-radius: 50%; background: var(--text); animation: beat .8s ease-in-out infinite alternate; }
+  .said.bad { color: var(--text); font-weight: 600; }
+  @keyframes in { from { opacity: 0; transform: translateY(4px); } }
+  @keyframes beat { from { opacity: .25; } }
+  .list { border: 1px solid var(--line); border-radius: 16px; background: var(--card); overflow: hidden; }
+  .item { display: flex; align-items: center; padding: 0 6px 0 0; }
+  .item + .item { border-top: 1px solid var(--line); }
+  .pick { flex: 1; min-height: 60px; padding: 8px 6px 8px 8px; display: grid; grid-template-columns: 74px 1fr; gap: 12px; align-items: center; text-align: left; }
+  .pick img { width: 74px; height: 42px; border-radius: 8px; }
+  .pick b, .pick small { display: block; }
+  .pick b { font-weight: 500; font-size: 15px; line-height: 1.3; }
+  .pick small { font-size: 13px; color: var(--dim); }
+  .item [aria-current=true] small { color: var(--text); font-weight: 600; }
+  .item .tap { color: var(--dim); }
+  /* Getting to the Pi. The page is there right away, and this only shows when the TV stays quiet. */
+  #link { grid-area: 2 / 1 / 3 / 2; z-index: 2; justify-self: center; align-self: start; margin: 6px 16px 0; padding: 8px 16px 8px 12px; display: flex; align-items: center; gap: 9px; border-radius: 20px; background: var(--text); color: var(--bg); font-size: 14.5px; font-weight: 500; transition: transform .35s ease-out, opacity .25s ease-out, visibility 0s; }
+  #link svg g { transform-origin: 32px 32px; animation: sway 1.6s ease-in-out infinite alternate; }
+  #link svg { width: 18px; height: 18px; flex: none; }
+  #link.gone { transform: translateY(-14px); opacity: 0; visibility: hidden; transition: transform .3s ease-in, opacity .25s ease-in, visibility 0s .3s; }
+  #link.gone g, #link.back g { animation: none; }
+  #mini, #player { transition: opacity .3s; }
+  .cut-off #mini, .cut-off #player { opacity: .55; }
+  @keyframes sway { from { transform: rotate(-14deg); } to { transform: rotate(12deg); } }
+
+  /* What the AI suggests, and what it did */
+  .cards { display: grid; gap: 10px; }
+  .card { border: 1px solid var(--line); border-radius: 20px; background: var(--card); overflow: hidden; }
+  .cards.new .card { animation: in .25s ease-out; }
+  article .pick b { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; font-size: 14.5px; }
+  .video { max-width: 460px; padding: 10px; display: grid; gap: 8px; }
+  .video header { display: grid; grid-template-columns: 112px 1fr; gap: 12px; align-items: center; }
+  .video img { width: 112px; height: 63px; border-radius: 11px; }
+  .video b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; font-size: 15px; line-height: 1.3; }
+  .video small { display: block; color: var(--dim); font-size: 13.5px; margin-top: 2px; }
+  .video h3 { margin: 6px 4px 2px; font-size: 16px; font-weight: 600; line-height: 1.3; }
+  .video button { min-height: 46px; padding: 0 14px; border-radius: 13px; background: var(--soft); font-weight: 500; font-size: 15px; display: flex; align-items: center; justify-content: center; gap: 8px; }
+  .video button svg { width: 18px; height: 18px; flex: none; }
+  .video .go { background: var(--text); color: var(--bg); }
+  .video .two { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .video .ways { border-top: 1px solid var(--line); margin: 2px -10px -10px; }
+  .video .ways button { width: 100%; padding: 0 16px; border-radius: 0; background: none; justify-content: space-between; text-align: left; font-weight: 400; }
+  .video .ways li + li { border-top: 1px solid var(--line); }
+  .video .ways svg { color: var(--dim); }
+  /* The one that's on: bars that move, how far it is, and its own buttons */
+  .thumb { position: relative; display: block; }
+  .thumb.on-now::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: rgb(43 43 47 / .6); border-radius: 8px; }
+  .bars { position: absolute; inset: 0; margin: auto; width: 21px; height: 18px; display: flex; gap: 3px; }
+  .bars i { flex: 1; border-radius: 2px; background: #fff; transform-origin: 0 100%; transform: scaleY(.25); }
+  .going .bars i { animation: bars .55s ease-in-out infinite alternate; }
+  .going .bars i:nth-child(2) { animation-duration: .4s; } .going .bars i:nth-child(3) { animation-duration: .7s; }
+  @keyframes bars { to { transform: scaleY(1); } }
+  .item.live { display: block; padding: 0; background: var(--soft); }
+  .item.live .pick { width: 100%; }
+  .item .pick { transition: background var(--quick), transform .15s; }
+  .item .pick:active { transform: scale(.985); }
+  .item.soon .thumb img { animation: beat .7s ease-in-out infinite alternate; }
+  .line-at { height: 3px; margin: 2px 12px 0; border-radius: 2px; background: var(--line); overflow: hidden; }
+  .line-at i { display: block; height: 100%; background: var(--text); transform-origin: 0 0; transform: scaleX(0); }
+  .keys-here { display: flex; gap: 8px; padding: 10px 10px 12px; }
+  .keys-here button { flex: 1 1 auto; min-height: 42px; padding: 0 12px; border-radius: 12px; background: var(--card); font-size: 14.5px; font-weight: 500; display: flex; align-items: center; justify-content: center; gap: 7px; white-space: nowrap; }
+  .keys-here button:first-child { background: var(--text); color: var(--bg); }
+  .keys-here svg { width: 16px; height: 16px; flex: none; }
+  .side { display: flex; gap: 6px; flex: none; margin-right: 8px; }
+  @media (max-width: 599px) { .add span { display: none; } .side .add { width: 42px; min-height: 42px; padding: 0; justify-content: center; border-radius: 21px; } }
+  .add { min-height: 36px; padding: 0 13px 0 9px; border-radius: 18px; background: var(--soft); font-size: 14px; font-weight: 500; display: flex; align-items: center; gap: 5px; flex: none; }
+  .add svg { width: 16px; height: 16px; }
+  .did { display: flex; align-items: center; gap: 12px; min-height: 56px; padding: 6px 6px 6px 16px; max-width: 400px; }
+  .did > svg { flex: none; }
+  .did span { flex: 1; }
+  .did b, .did small { display: block; }
+  .did b { font-weight: 500; }
+  .did small { color: var(--dim); font-size: 13.5px; }
+  .did i { display: block; height: 4px; margin: 6px 0 2px; border-radius: 2px; background: linear-gradient(to right, var(--text) var(--at), var(--line) var(--at)); }
+  .did button { min-height: 44px; padding: 0 16px; border-radius: 14px; font-weight: 500; font-size: 15px; }
+  .more { width: 100%; min-height: 44px; border-top: 1px solid var(--line); color: var(--dim); font-size: 15px; }
+
+  /* The box at the bottom */
+  #dock { grid-area: 3 / 1 / 4 / 2; position: relative; z-index: 1; padding-bottom: calc(12px + env(safe-area-inset-bottom)); display: grid; gap: 8px; pointer-events: none; }
+  #dock > * { pointer-events: auto; }
+  /* The conversation scrolls behind the box and fades into a blur. */
+  #dock::before {
+    content: ""; position: absolute; inset: -56px 0 0; z-index: -1; pointer-events: none;
+    background: linear-gradient(to bottom, transparent 24px, var(--bg) 80%);
+    -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+    -webkit-mask-image: linear-gradient(to bottom, transparent, #000 52px); mask-image: linear-gradient(to bottom, transparent, #000 52px);
+  }
+  #alert { color: var(--text); font-weight: 600; font-size: 15px; text-align: center; }
+  #mini { display: flex; align-items: center; height: 60px; padding-right: 6px; border-radius: 16px; background: var(--bg); position: relative; overflow: hidden; }
+  #mini .open { flex: 1; height: 100%; padding: 0 8px; display: flex; align-items: center; gap: 10px; text-align: left; }
+  #mini img { width: 64px; height: 36px; border-radius: 6px; flex: none; }
+  #mini b { display: block; font-weight: 500; font-size: 15px; }
+  #mini small { display: block; font-size: 13px; color: var(--dim); }
+  #mini i { position: absolute; left: 0; bottom: 0; height: 3px; width: 100%; background: var(--text); transform-origin: left; transform: scaleX(0); }
+  .on { min-height: 44px; padding: 0 18px; border-radius: 22px; background: var(--text); color: var(--bg); font-weight: 500; flex: none; }
+  form { border: 1px solid var(--line); border-radius: 28px; background: var(--card); padding: 6px; display: flex; align-items: center; gap: 4px; }
+  form:focus-within { border-color: var(--text); }
+  #text { flex: 1; height: 44px; padding: 0 12px; outline: none; }
+  #text::placeholder { color: var(--dim); opacity: 1; }
+  #find { border-radius: 50%; color: var(--dim); }
+  #find[aria-pressed=true] { background: var(--soft); color: var(--text); }
+  #send { width: 44px; height: 44px; background: var(--text); color: var(--bg); }
+  #send svg { stroke-width: 2.2; }
+
+  /* The full player: slides up on a phone, sits on the right on a wide screen */
+  #player { background: var(--bg); overflow-y: auto; overscroll-behavior: contain; padding: calc(4px + env(safe-area-inset-top)) 16px calc(24px + env(safe-area-inset-bottom)); }
+  #player > header { display: flex; align-items: center; justify-content: space-between; }
+  #shut { margin-right: -8px; }
+  #player > header h2 { font-weight: 600; }
+  #view { position: relative; aspect-ratio: 16 / 9; border-radius: 16px; overflow: hidden; margin-top: 4px; }
+  #view img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  #live, #view span { opacity: 0; transition: opacity .3s ease-out; }
+  #view.live #live, #view.live span { opacity: 1; }
+  #view span { position: absolute; left: 10px; top: 10px; padding: 2px 9px; border-radius: 11px; background: rgb(43 43 47 / .8); color: #fff; font-size: 12px; font-weight: 600; }
+  #title { font-weight: 600; font-size: 18px; line-height: 1.3; margin-top: 14px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+  #who { font-size: 14.5px; color: var(--dim); }
+  #who.bad { color: var(--text); font-weight: 600; }
+  input[type=range] { -webkit-appearance: none; appearance: none; display: block; width: 100%; height: 36px; margin: 0; cursor: pointer; touch-action: pan-y; --at: 0%; }
+  input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--text) var(--at), var(--line) var(--at)); }
+  input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(to right, var(--text) var(--at), var(--line) var(--at)); }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border-radius: 50%; background: var(--text); }
+  input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--text); }
+  input[type=range]:disabled { opacity: .35; cursor: default; }
+  #scrub { margin-top: 6px; }
+  .times { display: flex; justify-content: space-between; margin-top: -6px; min-height: 18px; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .keys { display: flex; justify-content: center; align-items: center; gap: 24px; margin: 4px 0 8px; }
+  .keys .main { width: 56px; height: 56px; }
+  .volume { display: grid; grid-template-columns: 44px 1fr 32px; align-items: center; gap: 4px; margin-left: -12px; color: var(--dim); }
+  .volume output { text-align: right; font-size: 13px; font-variant-numeric: tabular-nums; }
+  #player section { margin-top: 20px; }
+  #player section h2 { font-weight: 600; font-size: 15px; margin-bottom: 8px; }
+  .name { flex: 1; min-height: 48px; padding: 0 14px; text-align: left; font-size: 15px; font-weight: 500; }
+  .name[aria-current=true] { color: var(--text); }
+  #queue .pick { grid-template-columns: 56px 1fr; gap: 10px; }
+  #queue .pick img { width: 56px; height: 32px; border-radius: 6px; }
+  #queue .tap { width: 40px; }
+
+  @media (max-width: 959px) {
+    #player { position: fixed; inset: 0; z-index: 5; visibility: hidden; transform: translateY(100%); transition: transform .25s ease-out, visibility 0s .25s; }
+    .full #player { visibility: visible; transform: none; transition: transform .25s ease-out; }
+    #player > * { max-width: 560px; margin-left: auto; margin-right: auto; }
+    #player > header { max-width: 568px; }
+  }
+  @media (min-width: 960px) {
+    #app { grid-template: auto 1fr auto / minmax(0, 1fr) 360px; }
+    #player { grid-area: 1 / 2 / 4 / 3; }
+    #mini.playing, #shut { display: none; }
+    #player > header { min-height: 44px; }
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tap:not(.main):hover, article .chips button:hover, .pick:hover, .name:hover, .more:hover, #mini .open:hover { background: var(--soft); }
+    .main:hover, .on:hover, #hello .chips button:hover { opacity: .85; }
+  }
+  @media (prefers-reduced-motion: reduce) { *, ::after { animation: none !important; transition: none !important; } }
+</style>
+
+<div id="app">
+  <header id="top">
+    <h1><svg class="solid" viewBox="6 6 52 52" aria-hidden="true"><path d="M35 9a23 23 0 1 0 20 32A19 19 0 0 1 35 9z"/><path d="M37 20.5v17a2 2 0 0 0 3 1.7l14-8.5a2 2 0 0 0 0-3.4l-14-8.5a2 2 0 0 0-3 1.7z"/></svg>Bedroom TV</h1>
+    <button id="new" class="tap" aria-label="New chat" title="New chat" hidden><svg viewBox="0 0 24 24"><path d="M12 5H6a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2v-6M10 14l1-3.500L18.500 3a1.800 1.800 0 0 1 2.500 2.500L13.500 13z"/></svg></button>
+    <button id="invite" class="tap" aria-label="Let a friend use the remote" title="Let a friend use the remote" hidden><svg viewBox="0 0 24 24"><circle cx="10" cy="8" r="4"/><path d="M3 20c0-3.500 3-6 7-6 1.500 0 2.900.4 4 1M18 14v6M15 17h6"/></svg></button>
+    <button id="home" class="tap" aria-label="Guide on the TV" title="Guide on the TV" hidden><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v8a1 1 0 0 1-1 1h-4.500v-6h-5v6H5a1 1 0 0 1-1-1z"/></svg></button>
+    <button id="power" class="tap" aria-label="Turn the player off" title="Turn the player off" hidden><svg viewBox="0 0 24 24"><path d="M12 3v8M7 6.300a7.500 7.500 0 1 0 10 0"/></svg></button>
+  </header>
+
+  <div id="thread">
+    <div id="hello" class="wide"><h2>What are we watching?</h2>
+      <p class="intro">I'm the AI on your TV. Ask me for anything on YouTube, ask about what's on the screen, or tell me to skip, pause or turn it up.</p>
+      <p class="line"></p><div class="chips"></div></div>
+  </div>
+
+  <div id="link" class="gone" role="status"><svg class="solid" viewBox="6 6 52 52" aria-hidden="true"><g><path d="M35 9a23 23 0 1 0 20 32A19 19 0 0 1 35 9z"/><path d="M37 20.5v17a2 2 0 0 0 3 1.7l14-8.5a2 2 0 0 0 0-3.4l-14-8.5a2 2 0 0 0-3 1.7z"/></g></svg><span></span></div>
+
+  <div id="dock" class="wide">
+    <p id="alert" role="alert" hidden></p>
+    <div id="mini">
+      <button class="open" aria-label="Open the player"><img alt="" hidden><span><b class="cut">Connecting…</b><small class="cut"></small></span></button>
+      <button class="on" hidden>Turn on</button>
+      <button class="tap" data-toggle><svg class="solid" viewBox="0 0 24 24"><path/></svg></button>
+      <button class="tap" data-do="next" aria-label="Next video"><svg class="solid" viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5l11 7L4 19z"/></svg></button>
+      <i></i>
+    </div>
+    <form>
+      <input id="text" aria-label="Tell the TV what to play" placeholder="Ask for anything" autocomplete="off" enterkeyhint="send">
+      <button id="find" type="button" class="tap" aria-pressed="false" aria-label="Search YouTube yourself" title="Search YouTube yourself" hidden><svg viewBox="0 0 24 24"><circle cx="10.500" cy="10.500" r="6.500"/><path d="M15.500 15.500L20.500 20.500"/></svg></button>
+      <button id="send" type="submit" class="tap main" aria-label="Send"><svg viewBox="0 0 24 24"><path d="M12 19V5M6 11l6-6 6 6"/></svg></button>
+    </form>
+  </div>
+
+  <aside id="player" aria-label="Player">
+    <header><h2>On the TV</h2><button id="shut" class="tap" aria-label="Close the player"><svg viewBox="0 0 24 24"><path d="M5 9l7 7 7-7"/></svg></button></header>
+    <div id="now" hidden>
+      <div id="view"><img id="big" alt=""><img id="live" alt="The TV right now"><span>Live</span></div>
+      <p id="title"></p>
+      <p id="who" class="cut"></p>
+      <input id="scrub" type="range" min="0" max="1" value="0" step="1" aria-label="Place in the video">
+      <div class="times"><span id="at"></span><span id="length"></span></div>
+      <div class="keys">
+        <button class="tap" data-do="previous" aria-label="Previous video"><svg class="solid" viewBox="0 0 24 24"><path d="M5 5h3v14H5zM20 5v14L9 12z"/></svg></button>
+        <button class="tap main" data-toggle><svg class="solid" viewBox="0 0 24 24"><path/></svg></button>
+        <button class="tap" data-do="next" aria-label="Next video"><svg class="solid" viewBox="0 0 24 24"><path d="M16 5h3v14h-3zM4 5l11 7L4 19z"/></svg></button>
+      </div>
+    </div>
+    <p id="nothing" style="color:var(--dim)"></p>
+    <div class="volume">
+      <button id="mute" class="tap" aria-label="Mute"><svg viewBox="0 0 24 24"><path/></svg></button>
+      <input id="volume" type="range" min="0" max="100" step="1" aria-label="Volume">
+      <output id="level"></output>
+    </div>
+    <section id="queue" hidden><h2>Queue</h2><ul class="list"></ul></section>
+    <section id="lists" hidden><h2>Playlists</h2><ul class="list"></ul></section>
+  </aside>
+</div>
+
+<script>
+  const $ = id => document.getElementById(id);
+  const all = q => document.querySelectorAll(q);
+  const make = (tag, props, ...kids) => { const e = document.createElement(tag); if (tag === 'button') e.type = 'button'; Object.assign(e, props); e.append(...kids); return e; };
+  const icon = d => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS(s.namespaceURI, 'path'); s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', d); s.append(p); return s; };
+  const PLAY = 'M7 4l13 8-13 8z', PAUSE = 'M6 5h4v14H6zM14 5h4v14h-4z';
+  const X = 'M6 6l12 12M18 6L6 18', UP = 'M6 14l6-6 6 6', PLUS = 'M12 5v14M5 12h14', TICK = 'M5 12.500l4.500 4.500L19 7.500', NEXT = 'M4 6h16M4 12h9M4 18h9M16 11l5 3.500-5 3.500z';
+  const LOUD = 'M4 9.500v5h3.500L12 19V5L7.500 9.500zM15.500 9a4 4 0 0 1 0 6M18 6.500a8 8 0 0 1 0 11', MUTED = 'M4 9.500v5h3.500L12 19V5L7.500 9.500zM16 9.500l5 5M21 9.500l-5 5';
+  const picture = id => `https://i.ytimg.com/vi/${encodeURIComponent(id)}/mqdefault.jpg`;
+  const clock = t => { t = Math.max(0, Math.floor(t)); const h = Math.floor(t / 3600), m = Math.floor(t / 60) % 60, s = String(t % 60).padStart(2, '0'); return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`; };
+  // Rebuild a part of the page only when it changed, so nothing moves under your finger.
+  const last = {};
+  const changed = (name, value) => { const v = JSON.stringify(value); if (last[name] === v) return false; last[name] = v; return true; };
+
+  const small = (d, words, onclick) => { const b = make('button', { className: 'tap', title: words, onclick }, icon(d)); b.setAttribute('aria-label', words); return b; };
+  const row = (v, under, here, onclick) => {
+    const b = make('button', { className: 'pick', onclick },
+      make('img', { src: v.picture && v.picture.startsWith('https://i.ytimg.com/') ? v.picture : picture(v.id), alt: '', loading: 'lazy' }),
+      make('span', {}, make('b', { className: 'cut', textContent: v.title }), make('small', { className: 'cut', textContent: here ? 'On now' : under || '' })));
+    b.setAttribute('aria-current', here);
+    return make('li', { className: 'item' }, b);
+  };
+
+  let s = null, got = 0, unmute = 50, settle = 0;
+  const held = { scrub: 0, volume: 0 };  // leave a slider alone while it's being moved, and just after
+
+  function art(id) {
+    if (!changed('art', id)) return;
+    const mini = $('mini').querySelector('img'), img = $('big');
+    mini.hidden = !id;
+    if (!id) return;
+    mini.src = picture(id);
+    // Older videos have no big picture. YouTube sends a tiny gray one instead.
+    const fallback = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hqdefault.jpg`;
+    img.onload = () => { if (img.naturalWidth <= 120) img.src = fallback; };
+    img.onerror = () => { img.onerror = null; img.src = fallback; };
+    img.src = `https://i.ytimg.com/vi/${encodeURIComponent(id)}/hq720.jpg`;
+  }
+
+  const fill = (range, value, max) => range.style.setProperty('--at', `${max ? Math.min(100, value / max * 100) : 0}%`);
+
+  function drawTime() {
+    const now = s && s.now || {}, length = now.length || 0;
+    const at = Math.min(length, (now.at || 0) + (now.playing ? (Date.now() - got) / 1000 : 0));
+    $('mini').querySelector('i').style.transform = `scaleX(${length ? at / length : 0})`;
+    all('.line-at i').forEach(i => { i.style.transform = `scaleX(${length ? at / length : 0})`; });
+    all('.where').forEach(w => { w.textContent = (now.playing ? 'Playing' : 'Paused') + (length ? ` · ${clock(at)} of ${clock(length)}` : ''); });
+    if (Date.now() < held.scrub) return;
+    $('scrub').disabled = !length;
+    $('scrub').max = Math.max(1, Math.floor(length));
+    $('scrub').value = at;
+    fill($('scrub'), at, length);
+    $('scrub').setAttribute('aria-valuetext', `${clock(at)} of ${clock(length)}`);
+    $('at').textContent = length ? clock(at) : '';
+    $('length').textContent = length ? clock(length) : '';
+  }
+
+  function drawVolume(level) {
+    const none = level == null;
+    $('volume').disabled = $('mute').disabled = none;
+    $('volume').value = level || 0;
+    fill($('volume'), level || 0, 100);
+    $('level').textContent = none ? '' : level;
+    $('mute').setAttribute('aria-label', level === 0 ? 'Unmute' : 'Mute');
+    $('mute').querySelector('path').setAttribute('d', level === 0 ? MUTED : LOUD);
+  }
+
+  function draw() {
+    const on = s.tv === 'on', now = s.now || {}, queued = s.queue.find(q => q.id === now.id) || {};
+    const title = now.title || queued.title || '', ready = on && !!(title || now.error);
+    const list = s.playlists.find(p => p.id === now.list);
+    const from = [now.channel || queued.channel, list && list.name].filter(Boolean).join(' · ');
+    const waiting = s.tv === 'off' ? 'The player is off' : on && s.home ? 'Browsing the guide' : on ? 'Loading the video…' : 'Starting, about 20 seconds';
+
+    $('mini').querySelector('b').textContent = ready ? title || 'YouTube' : waiting;
+    $('mini').querySelector('small').textContent = !ready ? '' : now.error || (now.playing ? from : 'Paused');
+    $('mini').querySelector('.on').hidden = s.tv !== 'off';
+    $('mini').classList.toggle('playing', on);
+    $('mini').querySelectorAll('.tap').forEach(b => { b.hidden = !on || s.home && !ready; });
+    $('now').hidden = !ready;
+    $('nothing').hidden = ready;
+    $('nothing').textContent = waiting;
+    art(ready ? now.id : null);
+    $('title').textContent = title;
+    $('who').textContent = now.error || from;
+    $('who').classList.toggle('bad', !!now.error);
+    all('[data-toggle]').forEach(b => {
+      b.setAttribute('aria-label', now.playing ? 'Pause' : 'Play');
+      b.querySelector('path').setAttribute('d', now.playing ? PAUSE : PLAY);
+    });
+    $('home').hidden = !on || s.home && !ready;
+    $('home').setAttribute('aria-pressed', !!s.home);
+    $('power').hidden = s.tv === 'off';
+    $('invite').hidden = s.guest;
+    drawTime();
+    if (Date.now() > held.volume) drawVolume(s.volume);
+
+    $('find').hidden = !s.ai;
+    $('hello').querySelector('.intro').hidden = !s.ai;
+    $('text').placeholder = s.ai ? (picking() ? 'Search YouTube' : 'Ask for anything') : 'Paste a YouTube link, or “volume 40”';
+
+    if (changed('queue', [s.queue, now.spot, on])) {
+      const show = on && s.queue.length > 1;
+      $('queue').hidden = !show;
+      $('queue').querySelector('ul').replaceChildren(...!show ? [] : s.queue.map((v, i) => {
+        const title = v.title || `Video ${i + 1}`;
+        const li = row({ ...v, title }, v.channel, i === now.spot, () => act('jump', i));
+        const up = small(UP, `Move ${title} up`, () => act('raise', { spot: i, id: v.id }));
+        up.disabled = !i;
+        li.append(up, small(X, `Remove ${title} from the queue`, () => act('remove', { spot: i, id: v.id })));
+        return li;
+      }));
+    }
+
+    if (changed('lists', [s.playlists, s.current, s.guest])) {
+      $('lists').hidden = !s.playlists.length;
+      $('lists').querySelector('ul').replaceChildren(...s.playlists.map(p => {
+        const b = make('button', { className: 'name cut', textContent: p.name, onclick: () => act('playlist', p.id) });
+        b.setAttribute('aria-current', p.id === s.current);
+        const li = make('li', { className: 'item' }, b);
+        if (p.id !== s.start && !s.guest) li.append(small(X, `Remove ${p.name}`, () => confirm(`Remove “${p.name}” from this list?`) && act('forget', p.id)));
+        return li;
+      }));
+    }
+
+    talks.forEach(drawTalk);
+    $('new').hidden = !talks.some(t => !t.greeting);
+    if (s.ai && !document.hidden) {
+      if (on && now.id && now.title) greet(now.id);
+      else if ((s.tv === 'off' || s.home) && !greeted && !s.guest) greet('off');
+    }
+  }
+
+  // When you pick up the remote, the AI looks at the TV and starts the conversation. It
+  // says something new when the video changes, until you ask for something yourself.
+  let greeted;
+  async function look() {
+    const r = await fetch('/api/look', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bedroomtv': '1' }, body: '{}' });
+    if (!r.ok) throw r.status;
+    return r.json();
+  }
+  // Nothing said yet: the start screen says what this is, and gets a few things to tap.
+  async function start(id) {
+    const line = $('hello').querySelector('.line'), chips = $('hello').querySelector('.chips');
+    line.textContent = id === 'off' ? 'Thinking of what you\'d like' : 'Looking at the TV';
+    line.classList.add('busy'); chips.replaceChildren();
+    let found = { say: '', ideas: [] };
+    try { found = await look(); } catch {}
+    if (greeted !== id) return;
+    line.classList.remove('busy'); line.textContent = found.say;
+    chips.replaceChildren(...[...found.ideas, ...(id === 'off' ? [] : ['What\'s on right now?'])].map(idea));
+  }
+  async function greet(id) {
+    let t = talks[talks.length - 1];
+    if (greeted === id || working || (greeted && t && !t.greeting)) return;
+    greeted = id;
+    const off = id === 'off', doing = off ? 'Thinking of what you\'d like' : 'Looking at the TV';
+    if (!talks.length) return start(id);
+    if (!t || !t.greeting) { t = say('', true); t.greeting = true; t.el.firstChild.remove(); t.el.prepend(make('p', { hidden: true })); }
+    Object.assign(t, { lines: [doing], reply: '', ideas: [], done: false });
+    drawTalk(t); show(t);
+    try {
+      const found = await look();
+      if (greeted !== id) return;
+      Object.assign(t, { lines: [], reply: found.say, ideas: found.ideas, done: true });
+      drawTalk(t);
+      if (t === talks[talks.length - 1] && !$('text').value) show(t);
+    } catch {
+      if (greeted !== id) return;
+      talks.splice(talks.indexOf(t), 1); t.el.remove();
+      $('hello').hidden = talks.length > 0;
+    }
+  }
+
+  // The conversation
+  const talks = [];
+  let talkCount = 0;
+  function say(text, quiet) {
+    const t = { n: ++talkCount, text, lines: [], results: [], picked: null, cards: [], reply: '', bad: false, done: false, whole: false, ai: false };
+    t.el = make('article', { className: 'wide' }, make('p', { className: 'you', textContent: text }), make('ul', { className: 'work' }), make('p', { className: 'said' }), make('div', { className: 'cards' }), make('ul', { className: 'list' }), make('div', { className: 'chips' }));
+    t.el.children[1].setAttribute('aria-live', 'polite');
+    t.el.children[2].setAttribute('role', 'status');
+    talks.push(t);
+    if (talks.length > 12) talks.shift().el.remove();
+    $('hello').hidden = true;
+    $('thread').append(t.el);
+    if (!quiet) { drawTalk(t); show(t); }
+    return t;
+  }
+  function show(t) {
+    $('thread').scrollTop = t.el.offsetTop - $('thread').offsetTop;
+  }
+  function drawTalk(t) {
+    const [, work, said, cards, list, chips] = t.el.children;
+    const lines = t.done || t.lines.length ? t.lines : [t.waiting || 'One moment'];
+    // Add new lines without redrawing the old ones.
+    if ([...work.children].some((li, i) => li.textContent !== lines[i])) work.replaceChildren();
+    for (const line of lines.slice(work.children.length)) work.append(make('li', { textContent: line }));
+    [...work.children].forEach((li, i) => li.classList.toggle('busy', !t.done && i === lines.length - 1));
+    work.hidden = !lines.length;
+    const asked = t.cards.map(c => c.ask).find(Boolean);
+    said.textContent = asked && t.reply.endsWith(asked) ? t.reply.slice(0, -asked.length).trim() : t.reply; said.hidden = !said.textContent || t.cards.length > 0 && t.reply === t.cards.map(c => c.text).join('. '); said.classList.toggle('bad', t.bad);
+
+    const now = s && s.now || {}, queued = s ? s.queue.map(q => q.id) : [], latest = t === talks[talks.length - 1];
+    const ideas = t.greeting ? t.ideas : ['More like this', 'Something different'];
+    chips.hidden = !(t.done && latest && !asked && (t.greeting ? ideas.length : t.ai && t.results.length));
+    if (changed(`ideas${t.n}`, ideas)) chips.replaceChildren(...ideas.map(idea));
+    if (changed(`cards${t.n}`, [t.cards, latest, now.id, now.playing, queued, s && s.tv])) cards.replaceChildren(...t.cards.map(c => c.kind === 'video' ? videoCard(c, t, now, queued, latest) : didCard(c, latest)));
+    cards.hidden = !t.cards.length;
+    if (t.cards.length && !t.seen) { t.seen = true; cards.classList.add('new'); setTimeout(() => cards.classList.remove('new'), 400); }
+    if (!changed(`talk${t.n}`, [t.results, t.picked, t.cards, t.done, t.whole, t.short, now.id, now.playing, queued, t.tapped, s && s.tv])) return;
+    const few = t.done && t.short !== false && !t.whole && t.results.length > 5;
+    const own = t.cards.filter(c => c.kind === 'video').map(c => c.ids[0]);  // these have their own card
+    const rows = (t.picked ? [...t.results].sort((a, b) => (b.id === t.picked) - (a.id === t.picked)) : t.results).filter(r => !own.includes(r.id));
+    list.hidden = !rows.length;
+    list.replaceChildren(...(few || !t.done ? rows.slice(0, own.length ? 3 : 4) : rows).map(r => {
+      const video = r.id.length === 11, on = s && s.tv === 'on', here = on && r.id === now.id, has = queued.includes(r.id), soon = !here && t.tapped === r.id;
+      const li = row(r, soon ? 'Starting…' : r.channel, false, () => here ? toggle() : start1(t, r.id, video));
+      const pick = li.firstChild, thumb = make('span', { className: 'thumb' }, pick.firstChild);
+      pick.prepend(thumb);
+      li.classList.toggle('soon', soon);
+      if (here) return liveRow(li, thumb, now);
+      if (!video) return li;
+      const key = (d, words, action, off) => {
+        const b = make('button', { className: 'add', disabled: !!off, onclick: () => { b.disabled = true; act(action, r.id); } }, icon(d), make('span', { textContent: words }));
+        b.setAttribute('aria-label', `${words}: ${r.title}`); b.title = words;
+        return b;
+      };
+      li.append(make('div', { className: 'side' }, ...(on && !has ? [key(NEXT, 'Play next', 'upnext')] : []), key(has ? TICK : PLUS, has ? 'Queued' : 'Queue', 'add', has)));
+      return li;
+    }));
+    if (few) list.append(make('li', {}, make('button', { className: 'more', textContent: `Show all ${rows.length}`, onclick: () => { t.whole = true; drawTalk(t); } })));
+  }
+
+  // Tapping a result says so right away, before the TV gets there.
+  async function start1(t, id, video) {
+    t.tapped = id; drawTalk(t);
+    const stop = () => { if (t.tapped === id) { t.tapped = null; drawTalk(t); } };
+    setTimeout(stop, 30000);
+    if (!await act(video ? 'video' : 'album', id)) stop();
+  }
+  function liveRow(li, thumb, now) {
+    li.classList.add('live'); li.classList.toggle('going', !!now.playing);
+    thumb.classList.add('on-now');
+    thumb.append(make('span', { className: 'bars' }, make('i'), make('i'), make('i')));
+    li.querySelector('.pick').setAttribute('aria-current', true);
+    li.querySelector('small').classList.add('where');
+    const key = (d, words, onclick, solid) => { const b = make('button', { onclick }, icon(d), words); if (solid) b.firstChild.classList.add('solid'); return b; };
+    li.append(make('div', { className: 'line-at' }, make('i')), make('div', { className: 'keys-here' },
+      key(now.playing ? PAUSE : PLAY, now.playing ? 'Pause' : 'Resume', () => toggle(), true),
+      key('M16 5h3v14h-3zM4 5l11 7L4 19z', 'Skip', () => act('next'), true),
+      make('button', { textContent: 'More like this', onclick: () => submit('More like this') })));
+    setTimeout(drawTime);
+    return li;
+  }
+  // A video the AI suggests, plays or adds
+  function videoCard(c, t, now, queued, latest) {
+    const id = c.ids[0], found = t.results.find(r => r.id === id) || {}, on = s && s.tv === 'on', here = on && now.id === id;
+    const title = c.title || found.title || (here && now.title) || 'That video', rest = c.ids.length - 1;
+    const go = async (b, words, action, value) => { b.disabled = true; b.textContent = words; if (!await act(action, value)) { delete last[`cards${t.n}`]; drawTalk(t); } };
+    const has = queued.includes(id), sent = c.did !== 'offer' && c.did !== 'add' && !c.settled;
+    if (here || !t.done) c.settled = here;
+    const button = (d, words, props) => make('button', props || {}, icon(d), words);
+    const play = button(here && now.playing ? PAUSE : PLAY, here ? now.playing ? 'Pause' : 'Resume' : sent || c.sent ? 'Starting…' : 'Play now', { className: 'go', disabled: !here && (sent || !!c.sent) });
+    play.firstChild.classList.add('solid');
+    play.onclick = () => { if (here) return toggle(); c.sent = true; setTimeout(() => { c.sent = false; drawTalk(t); }, 30000); go(play, 'Starting…', c.album ? 'album' : c.did === 'add' ? 'now' : 'queue', c.album ? id : c.ids); };
+    const next = button(NEXT, 'Play next'), add = button(has ? TICK : PLUS, has ? 'In the queue' : 'Add to queue', { disabled: has });
+    next.onclick = () => go(next, 'Adding…', 'upnext', id);
+    add.onclick = () => go(add, 'Adding…', 'add', id);
+    const img = make('img', { alt: '', src: (found.picture || '').startsWith('https://i.ytimg.com/') ? found.picture : c.album ? '' : picture(id) });
+    const el = make('div', { className: 'card video' }, make('header', {}, img, make('span', {}, make('b', { textContent: title }),
+      make('small', { className: 'cut', textContent: [c.channel || found.channel, !here && rest > 0 && (c.did === 'offer' ? `then ${rest} more` : c.did === 'add' && `and ${rest} more`)].filter(Boolean).join(' · ') }))));
+    if (here) {
+      const img = el.querySelector('img'), thumb = make('span', { className: 'thumb on-now' });
+      img.replaceWith(thumb); thumb.append(img, make('span', { className: 'bars' }, make('i'), make('i'), make('i')));
+      el.classList.toggle('going', !!now.playing);
+      el.querySelector('small').classList.add('where');
+      el.append(make('div', { className: 'line-at' }, make('i')));
+      setTimeout(drawTime);
+    } else if (c.ask) el.append(make('h3', { textContent: c.ask }));
+    if (!c.no || here) el.append(play);
+    if (c.did === 'add' && has && !here && on) {
+      const out = button('M6 6l12 12M18 6L6 18', c.ids.length > 2 ? 'Take them out' : c.ids.length > 1 ? 'Take both out' : 'Take it out');
+      out.onclick = () => go(out, 'Taking it out…', 'take_out', c.ids);
+      el.append(out);
+    } else if (!c.no && !c.album && !here && on && !sent) el.append(has ? add : make('div', { className: 'two' }, next, add));
+    if (c.choices && c.choices.length && latest) el.append(make('ul', { className: 'ways' }, ...c.choices.map(words =>
+      make('li', {}, make('button', { onclick: () => submit(words) }, words, icon('M9 6l6 6-6 6'))))));
+    return el;
+  }
+  const DID = { pause: PAUSE, play: PLAY, next: 'M16 5h3v14h-3zM4 5l11 7L4 19z', previous: 'M5 5h3v14H5zM20 5v14L9 12z' };
+  function didCard(c, latest) {
+    const pic = icon(c.did === 'volume' ? (c.level ? LOUD : MUTED) : DID[c.did] || TICK);
+    if (DID[c.did]) pic.classList.add('solid');
+    const words = make('span', {}, make('b', { textContent: c.text }));
+    if (c.did === 'volume') { const bar = make('i', {}); bar.style.setProperty('--at', c.level + '%'); words.append(bar); }
+    else if (c.about) words.append(make('small', { className: 'cut', textContent: c.about }));
+    const el = make('div', { className: 'card did' }, pic, words);
+    if (c.undo && latest) {
+      const b = make('button', { textContent: c.undo.label });
+      b.onclick = async () => { b.disabled = true; if (await act(c.undo.action, c.undo.value)) b.remove(); else b.disabled = false; c.undo = b.isConnected ? c.undo : null; };
+      el.append(b);
+    }
+    return el;
+  }
+
+  const picking = () => $('find').getAttribute('aria-pressed') === 'true';
+  const lost = () => s && s.guest ? "Can't reach the TV. Are you on the Wi-Fi?" : "Can't reach the Pi. Is Tailscale on?";
+  let quiet;
+  function warn(text) {
+    $('alert').textContent = text; $('alert').hidden = !text;
+    clearTimeout(quiet);
+    if (text) quiet = setTimeout(() => warn(''), 8000);
+  }
+
+  // Everything the Pi says about what's on comes through here, newest first.
+  let order = 0, later, asking = null;
+  function take(data, mine) {
+    if (data.order < order) return;
+    order = data.order;
+    follow(data.steps, data.guest);
+    clearTimeout(later);
+    const when = Date.now(), use = () => { s = data; got = when; draw(); };
+    // The TV needs a moment to pause or resume, and the button already shows it.
+    if (!mine && s && when < settle) later = setTimeout(use, settle - when);
+    else use();
+  }
+  // Returns {ok, data} or {error}.
+  async function post(path, body) {
+    try {
+      const r = await fetch(path, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bedroomtv': '1' }, body: JSON.stringify(body) });
+      const data = await r.json();
+      if (r.status === 401) { location.reload(); return {}; }
+      if (!r.ok) return { error: data.error };
+      if (data.playlists) take(data, true);
+      return { ok: true, data };
+    } catch { return { error: lost() }; }
+  }
+  async function act(action, value) {
+    const { error } = await post('/api/do', { action, value });
+    warn(error || '');
+    return !error;
+  }
+
+  // One request at a time. Something sent meanwhile goes next, and what you're typing stays put.
+  let working = false;
+  const waiting = [];
+  const sent = text => { if ($('text').value.trim() === text) { $('text').value = ''; if (matchMedia('(pointer: coarse)').matches) $('text').blur(); } };
+  // A plain yes or no belongs to the suggestion above it, so it goes on that card.
+  function answer(text) {
+    const t = talks[talks.length - 1], c = t && t.done && t.cards.find(c => (c.did === 'offer' || c.did === 'add' && c.ask) && !c.answered), words = text.toLowerCase().replace(/[^a-z ]/g, '').trim();
+    if (!c || working) return false;
+    if (/^(yes|yeah|yea|yep|yup|sure|ok|okay|go ahead|do it|(yes |yeah |ok |okay |sure )?play (it|that|this)( one)?)( please)?$/.test(words)) {
+      const play = t.el.querySelector('.card.video .go');
+      if (!play || play.disabled) return false;
+      play.click();
+    } else if (/^(no|nah|nope|naw|not now|not (that|this) one)( thanks| thank you)?$/.test(words)) {
+      post('/api/say', { text });
+      if (t.reply.endsWith(c.ask)) t.reply = t.reply.slice(0, -c.ask.length).trim();
+      c.no = true;
+      c.ask = c.did === 'add' ? "Okay, it's in the queue for later." : 'Okay, not this one.';
+      if (c.choices && c.choices.length) c.ask += ' Maybe one of these?';
+    } else return false;
+    c.answered = true;
+    sent(text); delete last[`cards${t.n}`]; drawTalk(t); show(t);
+    return true;
+  }
+  function submit(text, search) {
+    if (!search && answer(text)) return;
+    const t = say(text);
+    sent(text);
+    waiting.push(() => search ? find(t) : ask(t));
+    if (working) { t.waiting = 'Up next'; drawTalk(t); } else work();
+  }
+  async function work() {
+    working = true;
+    while (waiting.length) await waiting.shift()();
+    working = false;
+  }
+  // Show each step of the request while the AI works on it.
+  function follow(steps, guest) {
+    let t = asking;
+    if (!steps) return;
+    if (!t || steps.asked !== t.text) return overhear(steps, guest);
+    t.id = steps.id;
+    if (steps.done) return;
+    Object.assign(t, { lines: steps.lines, results: steps.results, picked: steps.picked, ai: true }); drawTalk(t);
+    if (changed('grew', [t.n, t.lines.length])) show(talks[talks.length - 1]);
+  }
+  // What you said into the remote, or typed on another device, joins the same conversation.
+  function overhear(steps, guest) {
+    if (!loaded || guest || steps.guest) return;
+    let t = talks.find(t => t.id === steps.id);
+    if (t && t.done) return;
+    if (!t) { t = say(steps.asked); t.id = steps.id; }
+    Object.assign(t, { lines: steps.lines, results: steps.results, picked: steps.picked, ai: true });
+    if (steps.done) { t.cards = steps.cards; finish(t, steps.reply || 'Done', false); } else drawTalk(t);
+    show(talks[talks.length - 1]);
+  }
+  // The saved conversation. This device keeps a copy, so it's on the screen before the Pi answers.
+  let loaded = false;
+  const KEPT = 'bedroomtv-chat';
+  const keep = text => { try { if (text) localStorage.setItem(KEPT, text); else localStorage.removeItem(KEPT); } catch {} };
+  const bring = old => {
+    const t = say(old.asked, true);
+    return Object.assign(t, { id: old.id, old: true, lines: old.lines, results: old.results, picked: old.picked, cards: (old.cards || []).map(c => ({ ...c, settled: true })), reply: old.reply, bad: old.bad, done: true, ai: true });
+  };
+  const same = (t, old) => old.id ? t.id === old.id : t.text === old.asked && t.reply === old.reply;
+  function recall() {
+    try { JSON.parse(localStorage.getItem(KEPT) || '[]').forEach(old => drawTalk(bring(old))); } catch { keep(); }
+    if (talks.length) show(talks[talks.length - 1]);
+  }
+  async function catchUp() {
+    try {
+      const r = await fetch('/api/chat', { signal: AbortSignal.timeout(6000) });
+      if (!r.ok) throw r.status;
+      const chat = (await r.json()).chat || [];
+      keep(chat.length && JSON.stringify(chat));
+      // Cleared or moved on from another device
+      for (const t of talks.filter(t => t.old && !chat.some(old => same(t, old)))) { t.el.remove(); talks.splice(talks.indexOf(t), 1); }
+      for (const old of chat) {
+        if (talks.some(t => same(t, old))) continue;
+        const t = bring(old);
+        if (loaded) drawTalk(t);
+        show(t);
+      }
+      if (!talks.length) $('hello').hidden = false;
+    } catch {}
+    loaded = true;
+  }
+  async function ask(t) {
+    t.waiting = 'One moment'; drawTalk(t);
+    asking = t;
+    const { ok, data, error } = await post('/api/say', { text: t.text });
+    asking = null;
+    const steps = ok ? data.steps : null;
+    if (steps && steps.asked === t.text) t.id = steps.id;
+    if (steps && steps.asked === t.text && steps.lines.length) Object.assign(t, { lines: steps.lines, results: steps.results, picked: steps.picked, ai: true });
+    if (ok) t.cards = data.cards || [];
+    finish(t, ok ? data.said || 'Done' : error, !ok);
+  }
+  async function find(t) {
+    t.waiting = 'Searching YouTube'; drawTalk(t);
+    const { ok, data, error } = await post('/api/search', { text: t.text });
+    if (ok) { t.results = data.results; t.short = false; }
+    finish(t, error || (t.results.length ? '' : 'Nothing found. Try other words.'), !ok);
+  }
+  function finish(t, reply, bad) { Object.assign(t, { reply, bad, done: true }); drawTalk(t);
+    setTimeout(() => { t.cards.forEach(c => { c.settled = true; }); drawTalk(t); }, 40000);  // stop saying Starting…
+    show(talks[talks.length - 1]); }
+
+  const idea = text => make('button', { textContent: text, onclick: () => submit(text) });
+  $('new').onclick = async () => {
+    if (working) return;
+    if (!s.guest && !(await post('/api/new', {})).ok) return warn(lost());
+    talks.splice(0).forEach(t => t.el.remove());
+    keep();
+    $('hello').hidden = false;
+    greeted = null; draw(); $('thread').scrollTop = 0;
+  };
+  document.forms[0].onsubmit = e => {
+    e.preventDefault();
+    const text = $('text').value.trim();
+    if (!text) return;
+    submit(text, picking() && !/^https?:/.test(text));
+    pick(false);
+  };
+  // Search with what's typed, or search with whatever gets typed next.
+  const pick = on => { $('find').setAttribute('aria-pressed', on); if (s) draw(); };
+  $('find').onclick = () => {
+    const text = $('text').value.trim();
+    if (text && !/^https?:/.test(text)) { pick(false); return submit(text, true); }
+    pick(!picking()); $('text').focus();
+  };
+
+  // The player
+  const app = $('app');
+  function full(open) {
+    app.classList.toggle('full', open);
+    touched = Date.now();
+    (open ? $('shut') : $('mini').querySelector('.open')).focus({ preventScroll: true });
+  }
+  $('mini').querySelector('.open').onclick = () => full(true);
+  $('shut').onclick = () => full(false);
+  addEventListener('keydown', e => { if (e.key === 'Escape' && app.classList.contains('full')) full(false); });
+
+  all('[data-do]').forEach(b => { b.onclick = () => act(b.dataset.do); });
+  async function toggle() {
+    if (!s) return;
+    const playing = !!s.now.playing;
+    s.now.at = (s.now.at || 0) + (playing ? (Date.now() - got) / 1000 : 0);
+    got = Date.now(); s.now.playing = !playing; draw();  // answer the tap right away
+    settle = Date.now() + 2500;
+    await act(playing ? 'pause' : 'play');
+  }
+  all('[data-toggle]').forEach(b => {
+    b.onclick = () => toggle();
+  });
+  $('home').onclick = () => act(s.home ? 'back' : 'home');
+  $('power').onclick = () => act('stop');
+  $('mini').querySelector('.on').onclick = () => act('start');
+  $('invite').onclick = async () => {
+    const t = say('Let a friend use the remote');
+    const { ok, error } = await post('/api/code', {});
+    finish(t, ok ? 'Your friend can scan the code on the TV. They need to be on your Wi-Fi.' : error, !ok);
+  };
+
+  $('scrub').oninput = () => {
+    held.scrub = Date.now() + 60000;
+    fill($('scrub'), +$('scrub').value, +$('scrub').max);
+    $('at').textContent = clock(+$('scrub').value);
+  };
+  $('scrub').onchange = async () => { held.scrub = Date.now() + 1500; await act('seek', +$('scrub').value); held.scrub = 0; };
+  // Send the volume while the slider moves, one request at a time.
+  let wanted = null, sending = false;
+  async function setVolume(level) {
+    wanted = level; held.volume = Date.now() + 2500;
+    drawVolume(level);
+    if (sending) return;
+    sending = true;
+    while (wanted !== null) { const v = wanted; wanted = null; await act('volume', v); }
+    sending = false;
+  }
+  $('volume').oninput = () => setVolume(+$('volume').value);
+  $('mute').onclick = () => { const v = +$('volume').value; if (v) unmute = v; setVolume(v ? 0 : unmute); };
+
+  // Leave room for the box, so the end of the conversation can scroll clear of it.
+  new ResizeObserver(() => $('thread').style.setProperty('--dock', $('dock').offsetHeight + 'px')).observe($('dock'));
+
+  // Keep the box above an iPhone's keyboard.
+  const view = window.visualViewport;
+  if (view) view.onresize = () => { if (view.scale === 1) { app.style.height = view.height + 'px'; scrollTo(0, 0); } };
+
+  // A small picture of the TV every couple of seconds, only while you can see the player.
+  const wide = matchMedia('(min-width: 960px)');
+  let touched = Date.now(), frame = '';
+  for (const e of ['pointermove', 'pointerdown', 'keydown', 'wheel']) addEventListener(e, () => { touched = Date.now(); }, { passive: true });
+  const watching = () => s && s.tv === 'on' && s.now.title && !document.hidden && (wide.matches || app.classList.contains('full')) && Date.now() - touched < 180000;
+  async function watch() {
+    let wait = 400;
+    if (watching()) {
+      try {
+        const r = await fetch('/api/screen', { signal: AbortSignal.timeout(8000) });
+        if (!r.ok) throw r.status;
+        const next = URL.createObjectURL(await r.blob());
+        $('live').src = next; await $('live').decode();
+        URL.revokeObjectURL(frame); frame = next;
+        $('view').classList.toggle('live', watching());
+        wait = s.now.playing ? 2000 : 5000;
+      } catch { $('view').classList.remove('live'); wait = 5000; }
+    } else $('view').classList.remove('live');
+    setTimeout(watch, wait);
+  }
+
+  // The connection: quiet while it's quick, "Reconnecting" once it's slow, and what to check if it stays down.
+  let since = 0;  // when the Pi last stopped answering
+  function link(up) {
+    const pill = $('link'), first = !s;
+    if (up) {
+      app.classList.remove('cut-off');
+      if (!since) return;
+      since = 0;
+      if (pill.classList.contains('gone')) return;
+      pill.classList.add('back');
+      pill.querySelector('span').textContent = 'Back';
+      setTimeout(() => { if (!since) pill.classList.add('gone'); }, 1200);
+      return;
+    }
+    since = since || Date.now();
+    const long = Date.now() - since > 7000;
+    if (first && !long) return;  // the player bar already says it's connecting
+    app.classList.add('cut-off');
+    pill.classList.remove('gone', 'back');
+    pill.querySelector('span').textContent = long ? lost() : 'Reconnecting…';
+  }
+  // The Pi keeps a line open and says when something changes. It also sends a beat every 2 seconds.
+  let line = null, heard = 0, turn = 0, next;
+  const hangUp = () => { if (line) line.close(); line = null; };
+  function listen() {
+    hangUp();
+    const mine = line = new EventSource('/api/live'), began = heard = Date.now();
+    const up = () => { heard = Date.now(); link(true); };
+    mine.onmessage = e => { if (mine === line) { take(JSON.parse(e.data)); up(); } };
+    mine.addEventListener('beat', () => { if (mine === line) up(); });
+    mine.onerror = () => {
+      if (mine !== line) return;
+      hangUp();
+      clearTimeout(next); next = setTimeout(refresh, Date.now() - began < 2000 ? 2000 : 0);
+    };
+  }
+  // Ask once, then listen. Runs at the start, and whenever the line drops.
+  async function refresh() {
+    clearTimeout(next); hangUp();
+    const mine = ++turn;
+    if (document.hidden) return;
+    const slow = setTimeout(() => { if (mine === turn) link(false); }, 2500);
+    try {
+      const r = await fetch('/api/state', { signal: AbortSignal.timeout(8000) });
+      if (r.status === 401) return location.reload();
+      if (!r.ok) throw r.status;
+      const now = await r.json();
+      if (mine !== turn) return;
+      order = 0;  // the Pi may have restarted and be counting afresh
+      take(now); link(true); listen();
+    } catch { if (mine === turn) { link(false); next = setTimeout(refresh, 1000); } }
+    finally { clearTimeout(slow); }
+  }
+  setInterval(() => { if (line && !document.hidden && Date.now() - heard > 5000) { link(false); refresh(); } }, 1000);
+  addEventListener('online', refresh);
+  addEventListener('offline', () => link(false));
+  setInterval(() => { if (!document.hidden) drawTime(); }, 500);
+  let left;
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { left = Date.now(); hangUp(); return; }
+    if (Date.now() - left > 600000) greeted = null;  // back after a while, so take a fresh look
+    if (loaded && !working) catchUp().then(refresh); else refresh();
+  });
+  $('mini').querySelectorAll('.tap').forEach(b => { b.hidden = true; });
+  (async () => {
+    recall();
+    await Promise.all([catchUp(), refresh()]);
+    if (s) follow(s.steps, s.guest);
+    watch();
+  })();
+</script>
+</html>

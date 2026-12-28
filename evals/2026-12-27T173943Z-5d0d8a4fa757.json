@@ -1,0 +1,17 @@
+{
+  "date": "2026-12-27T17:39:43Z",
+  "commit": "5d0d8a4fa7576df0c9c378a4d64cdade8f572b5d",
+  "model": "claude-haiku-5-5",
+  "ai_sha256": "1f2600dbec367810cac08601fefd4d5f6a95f580a2bbe66ec4d598fd48b45286",
+  "passed": 31,
+  "total": 34,
+  "failed": [
+    "play nights by frank ocean",
+    "2008 lakers highlights",
+    "another one like this"
+  ],
+  "median_seconds": 2.737,
+  "slowest_seconds": 6.893,
+  "elapsed_seconds": 23.621,
+  "claude_usd": 0.0232395
+}

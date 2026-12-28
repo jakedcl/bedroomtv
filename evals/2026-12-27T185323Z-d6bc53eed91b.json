@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-27T18:53:23Z",
+  "commit": "d6bc53eed91b01d0d505cf6488160f584764491a",
+  "model": "claude-haiku-5-5",
+  "ai_sha256": "70aa93c12738596f580e90b397a36171ae61ada58fef1c7eafdcb2ef92961b10",
+  "passed": 17,
+  "total": 18,
+  "failed": [
+    "switch to the acoustic version of this song"
+  ],
+  "median_seconds": 2.813,
+  "slowest_seconds": 3.111,
+  "elapsed_seconds": 9.752,
+  "claude_usd": 0.0112314
+}

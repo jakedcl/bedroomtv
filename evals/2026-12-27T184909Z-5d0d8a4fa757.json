@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-27T18:49:09Z",
+  "commit": "5d0d8a4fa7576df0c9c378a4d64cdade8f572b5d",
+  "model": "claude-haiku-5-5",
+  "ai_sha256": "628caa46c162b7d6948a19e9ab94e1fd5d6c1323aad9dfde99a0581e54aa422a",
+  "passed": 33,
+  "total": 34,
+  "failed": [
+    "play umi says by most deaf"
+  ],
+  "median_seconds": 2.536,
+  "slowest_seconds": 6.538,
+  "elapsed_seconds": 23.576,
+  "claude_usd": 0.0283689
+}

@@ -1,0 +1,13 @@
+{
+  "date": "2026-12-27T18:55:48Z",
+  "commit": "ee9c0b688947f952efa9f8773e2dc23d64eb74ec",
+  "model": "claude-haiku-5-5",
+  "ai_sha256": "14fa095f62b8510bf31d4e8f23dcabec9177a6cb8a52f857baa32e31a069997a",
+  "passed": 18,
+  "total": 18,
+  "failed": [],
+  "median_seconds": 2.41,
+  "slowest_seconds": 5.211,
+  "elapsed_seconds": 10.709,
+  "claude_usd": 0.0112358
+}
