@@ -189,7 +189,7 @@ class Remote(unittest.TestCase):
             self.assertEqual(self.press("next", wrong), 401)
         self.assertEqual(self.press("check", key), 200)
         self.assertEqual(ran, [])
-        server.tv["status"] = {"playing": True, "title": "x"}
+        server.tv["status"] = {"playing": True, "title": "x", "page": False}
         self.addCleanup(server.home.update, on=False, left=0, opened=0, items=[], spot=0, busy=False)
         self.addCleanup(setattr, server, "look_things_up", server.look_things_up)
         server.look_things_up = lambda ideas=False: None
@@ -614,7 +614,7 @@ class Remote(unittest.TestCase):
         command = self.player()
         self.do("volume", 40)
         command()
-        server.tv["status"] = {"playing": True, "title": "x"}
+        server.tv["status"] = {"playing": True, "title": "x", "page": False}
         got = []
         t = threading.Thread(target=lambda: got.append(server.screen.picture()))
         t.start()
@@ -626,7 +626,7 @@ class Remote(unittest.TestCase):
         t.join(3)
         self.assertEqual(len(got[0]), 30002)
         self.assertEqual(grabbed, [])  # no screenshot while it plays
-        server.tv["status"] = {"playing": False, "title": "x"}
+        server.tv["status"] = {"playing": False, "title": "x", "page": False}
         server.screen.last["time"] = 0
         try:
             self.assertIsNone(server.screen.picture())
@@ -684,6 +684,96 @@ class Remote(unittest.TestCase):
         self.assertEqual((r.status, r.headers["Content-Encoding"]), (200, "gzip"))
         with open(os.path.join(os.path.dirname(server.__file__), "www", "guest.html"), "rb") as f:
             self.assertEqual(page, f.read())
+
+    def test_page(self):
+        """Your own page: the knob opens, turns and closes it, and nobody gets a picture of it."""
+        self.addCleanup(server.home.update, on=False, left=0, opened=0, items=[], spot=0, page=False, paged=0, grid=None)
+        self.addCleanup(setattr, server, "look_things_up", server.look_things_up)
+        server.look_things_up = lambda ideas=False: None
+        shots = []
+        self.addCleanup(setattr, server.screen.subprocess, "run", server.screen.subprocess.run)
+        server.screen.subprocess.run = lambda *a, **k: shots.append(a) or (_ for _ in ()).throw(OSError())
+        self.addCleanup(server.screen.last.update, time=0, picture=None)
+        with self.assertRaises(server.Problem):
+            server.set_page("Mine", "http://example.com", [])
+        self.assertNotIn("page", [i["kind"] for i in server.home_items()])
+        server.set_page("Mine", "https://example.com/?a=1", ["Front=", "one", "two-three"])
+        self.assertEqual(server.load()["playlists"][0]["id"], LAKERS)
+
+        def report(page):
+            self.assertEqual(self.call("/api/report", {"playing": False, "home": True, "page": page})[0], 200)
+
+        def lines():
+            return server.two_lines(server.state(), False)
+
+        def seen():
+            shots.clear()
+            server.screen.last.update(time=0, picture=b"old")
+            self.assertIsNone(server.screen.picture())
+            return bool(shots)
+        command = self.player()
+        self.assertFalse(seen())  # the TV hasn't said what it shows
+        report(False)
+        self.assertEqual(command()["items"][-1]["title"], "Mine")
+        self.assertTrue(seen())
+        server.pressed("turn", 50)
+        command()
+        server.pressed("playpause")
+        grid = {"cmd": "grid", "title": "Mine", "names": ["Front", "One", "Two Three"], "spot": 0}
+        self.assertEqual(command(), grid)
+        self.assertTrue(seen())  # only names so far
+        server.pressed("turn", 9)
+        self.assertEqual(command()["spot"], 3)
+        self.assertEqual(lines(), ("Back to guide", "Press"))
+        server.pressed("playpause")
+        self.assertEqual(command(), {"cmd": "grid", "close": True})
+        self.assertTrue(server.at_home())
+        self.assertEqual(self.call("/api/pick", {"item": 0, "id": "https://example.com/?a=1"}, host="bedroomtv")[0], 403)  # only the TV itself
+        self.assertEqual(self.call("/api/pick", {"item": 0, "id": "https://example.com/?a=1"})[0], 200)  # not what's there
+        self.assertIsNone(server.home["grid"])
+        for move, spot in ((-1, len(server.home["items"]) - 2), (1, len(server.home["items"]) - 1)):  # the wheel
+            self.assertEqual(self.call("/api/pick", {"move": move})[0], 200)
+            self.assertEqual(command()["spot"], spot)
+        last = len(server.home["items"]) - 1
+        self.assertEqual(self.call("/api/pick", {"item": last, "id": "https://example.com/?a=1"})[0], 200)
+        command()
+        self.assertEqual(command(), grid)
+        self.assertEqual(lines(), ("Front", "1 of 3 - open?"))
+        self.assertEqual(self.call("/api/pick", {"tile": 1})[0], 200)
+        command()
+        self.assertEqual(command(), {"cmd": "page", "open": "https://example.com/one?a=1"})
+        self.assertFalse(seen())
+        self.assertEqual(self.call("/api/screen")[0], 404)
+        self.assertEqual(lines(), ("One", "Press to go back"))
+        self.assertNotIn("example.com", json.dumps(server.state()))
+        server.pressed("turn", -2)  # round and round
+        self.assertEqual(command(), {"cmd": "page", "open": "https://example.com/two-three?a=1"})
+        self.assertEqual(command()["spot"], 2)
+        server.pressed("playpause")
+        self.assertEqual(command(), {"cmd": "page", "close": True})
+        report(True)  # sent before the page was gone
+        self.assertFalse(server.home["page"])
+        self.assertFalse(seen())
+        report(False)
+        self.assertTrue(seen())
+        self.assertTrue(server.at_home())
+        # Playing something from a phone, or a guest code, takes it away
+        for away in (lambda: self.do("video", "abcdefghijk"), lambda: self.call("/api/code", {})):
+            server.home.update(on=True, grid=None)
+            server.open_page("https://example.com/")
+            command()
+            away()
+            self.assertEqual(command(), {"cmd": "page", "close": True})
+            command()
+        # It was still up when the server restarted
+        server.home.update(page=False, paged=0, on=True)
+        report(True)
+        self.assertTrue(server.home["page"])
+
+        # The TV's page started over, so the grid isn't there
+        server.home.update(page=False, paged=0, on=True, grid=1)
+        report(False)
+        self.assertIsNone(server.home["grid"])
 
     def test_guide(self):
         self.addCleanup(server.home.update, on=False, left=0, opened=0, items=[], spot=0, ideas=[], busy=False)

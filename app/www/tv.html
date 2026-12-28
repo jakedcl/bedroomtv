@@ -64,6 +64,20 @@
   #home .item svg { padding: 11px; fill: currentColor; }
   #home .item span { font-size: 22px; color: rgb(255 255 255 / .66); font-variant-numeric: tabular-nums; transition: color .15s; }
   #home .item.picked { color: #26262a; font-weight: 700; }
+  /* The pages of a page of your own */
+  #home .tiles { position: absolute; inset: 0; opacity: 0; visibility: hidden; }
+  .grid #home .tiles { opacity: 1; visibility: visible; transition: opacity .2s; }
+  .grid #home :is(.info, .rows, .corner) { opacity: 0; transition: none; }
+  .grid #player { visibility: hidden; }
+  #home .tiles h1 { position: absolute; left: 56px; top: 34px; margin: 0; font-size: 38px; line-height: 1.2; font-weight: 700; }
+  #home .tile, #home .tiles .ring { position: absolute; left: 0; top: 0; box-sizing: border-box; border-radius: 20px; }
+  #home .tile { padding: 0 20px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 27px; line-height: 1.2; font-weight: 600; background: rgb(120 120 130 / .22); transition: color .15s; }
+  #home .tile.back { background: none; box-shadow: inset 0 0 0 2px rgb(255 255 255 / .22); }
+  #home .tile.picked { color: #26262a; }
+  #home .tiles .ring { background: #fff; will-change: transform; transition: transform .28s cubic-bezier(.2, .9, .3, 1); }
+  #home .tile { z-index: 1; }
+  body { cursor: none; }
+  body.mouse { cursor: default; }
   #home .item.picked span { color: rgb(38 38 42 / .74); }
 
   #now { left: 40px; bottom: 40px; max-width: 760px; padding: 16px 34px 16px 16px; display: grid; grid-template-columns: 144px 1fr; gap: 22px; align-items: center; transform-origin: 0 100%; }
@@ -148,7 +162,7 @@
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 </style>
 <div id="player"></div>
-<div id="home"><div class="info"><p class="dim"><b></b><span></span></p><h1></h1><p class="dim"></p><p class="dim line"></p></div><div class="corner"><img alt="" hidden></div><div class="rows"><div class="list"><div class="glow"></div></div></div></div>
+<div id="home"><div class="info"><p class="dim"><b></b><span></span></p><h1></h1><p class="dim"></p><p class="dim line"></p></div><div class="corner"><img alt="" hidden></div><div class="rows"><div class="list"><div class="glow"></div></div></div><div class="tiles"></div></div>
 <template id="spark"><svg viewBox="0 0 24 24"><path d="M12 1.500c1 6.300 4.200 9.500 10.500 10.500-6.300 1-9.500 4.200-10.500 10.500C11 16.200 7.800 13 1.500 12 7.800 11 11 7.800 12 1.500z"/></svg></template>
 <div id="msg"><svg viewBox="6 6 52 52" aria-hidden="true"><path d="M35 9a23 23 0 1 0 20 32A19 19 0 0 1 35 9z"/><path d="M37 20.5v17a2 2 0 0 0 3 1.700l14-8.500a2 2 0 0 0 0-3.400l-14-8.500a2 2 0 0 0-3 1.700z"/></svg><p>One moment…</p></div>
 <div id="now" class="glass away"><img alt=""><div><h1 class="cut"></h1><p class="cut dim"></p><div class="bar"><i></i></div></div></div>
@@ -219,6 +233,7 @@
     const m = e.source === window && e.data && e.data.fromSite;
     if (!m) return;
     if (m.ready) { addon = true; return; }
+    if (typeof m.page === 'boolean') { paged = m.page; report(); return; }  // the tab is there, or gone
     if (typeof m.frame === 'string') return handOver(m);
     if (!site || m.id !== site.id) return;
     if (m.ad) return adBeat(m);
@@ -280,7 +295,9 @@
     document.body.classList.add('guide'); still();
     report();
   };
-  const leaveHome = () => { inHome = idle = false; document.body.classList.remove('guide', 'still'); };
+  let paged = false;  // your own page is in front of the guide, in a tab the add-on opens
+  const closePage = () => { if (paged) toSite({ page: false }); };
+  const leaveHome = () => { closePage(); inHome = idle = false; document.body.classList.remove('guide', 'still', 'grid'); };
   const clock = date => date.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }).replace(/ .M$/, '');
   const long = s => s === 0 ? 'Live' : !s ? '' : [...(s >= 3600 ? [Math.floor(s / 3600)] : []), Math.floor(s % 3600 / 60), Math.floor(s % 60)].map((n, i) => i ? String(n).padStart(2, '0') : n).join(':');
   // The time now, and when each video in the queue starts
@@ -406,7 +423,7 @@
       headers: { 'Content-Type': 'application/json', 'X-Bedroomtv': '1' },
       body: JSON.stringify({
         playing, id, title: video.title || '', channel: video.author || '', error: problem, list: picks || idle ? null : list, home: inHome,
-        at: idle ? null : site ? site.at : player.getCurrentTime(), length: idle ? null : site ? site.length : player.getDuration(), picks, spot: at,
+        at: idle ? null : site ? site.at : player.getCurrentTime(), length: idle ? null : site ? site.length : player.getDuration(), picks, spot: at, page: paged, grid: document.body.classList.contains('grid'),
       }),
     }).catch(() => {});
   };
@@ -537,6 +554,56 @@
     // A quick spin sends more turns than the TV can show, so each picture only draws the latest.
     if (!drawing) requestAnimationFrame(() => { const late = drawing; drawing = null; if (inHome) drawHome(late.starting); });
     drawing = { starting };
+  };
+
+  // A grid of your page's pages, as many across as keeps the tiles roomy. The last one goes back.
+  let cells = [], named = '';
+  commands.grid = ({ close, title, names, spot }) => {
+    if (close || !inHome) { document.body.classList.remove('grid'); return report(); }
+    const box = $('home').querySelector('.tiles'), all = [...names, 'Back to guide'];
+    if (named !== title + all) {
+      named = title + all;
+      const across = all.length > 20 ? 6 : all.length > 16 ? 5 : all.length > 9 ? 4 : 3, down = Math.ceil(all.length / across);
+      const w = (1168 - 20 * (across - 1)) / across, h = Math.min(170, (572 - 20 * (down - 1)) / down);
+      const head = document.createElement('h1'), ring = document.createElement('div');
+      head.textContent = title; ring.className = 'ring';
+      cells = all.map((name, n) => {
+        const el = document.createElement('div'), x = 56 + n % across * (w + 20), y = 112 + Math.floor(n / across) * (h + 20);
+        el.className = n === names.length ? 'tile back' : 'tile'; el.textContent = name;
+        el.style.cssText = `width: ${w}px; height: ${h}px; transform: translate(${x}px, ${y}px)`;
+        return { el, x, y };
+      });
+      ring.style.cssText = `width: ${w}px; height: ${h}px`;
+      box.replaceChildren(head, ring, ...cells.map(c => c.el));
+    }
+    const here = cells[spot];
+    box.querySelector('.ring').style.transform = `translate(${here.x}px, ${here.y}px)`;
+    cells.forEach(c => c.el.classList.toggle('picked', c === here));
+    if (!document.body.classList.contains('grid')) { document.body.classList.add('grid'); report(); }
+  };
+
+  // A mouse, over remote desktop or plugged in: click what you want. Over a video, a click opens the guide.
+  let resting;
+  addEventListener('mousemove', () => { document.body.classList.add('mouse'); clearTimeout(resting); resting = setTimeout(() => document.body.classList.remove('mouse'), 3000); });
+  const pick = body => { fetch('/api/pick', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Bedroomtv': '1' }, body: JSON.stringify(body) }).catch(() => {}); };
+  let wheeled = 0;
+  addEventListener('wheel', e => {
+    if (!inHome || !e.deltaY || Date.now() - wheeled < 70) return;
+    wheeled = Date.now();
+    pick({ move: Math.sign(e.deltaY) });
+  }, { passive: true });
+  addEventListener('click', e => {
+    const under = document.elementsFromPoint(e.clientX, e.clientY), grid = document.body.classList.contains('grid');
+    const tile = cells.findIndex(c => under.includes(c.el)), item = tiles.findIndex(t => under.includes(t.el));
+    if (inHome && (grid ? tile : item) < 0) return;
+    pick(!inHome ? {} : grid ? { tile } : { item, id: tiles[item].id });
+  });
+  commands.page = ({ open, close }) => {
+    if (close) return toSite({ page: false });
+    if (!inHome || !addon) return report();
+    paged = true;  // no pictures from here on
+    report();
+    toSite({ page: open });
   };
 
   commands.dismiss = () => { listening = working = false; choosing = 0; hide('steps'); };

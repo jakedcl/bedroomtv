@@ -7,7 +7,7 @@ A knob and a small screen on an ESP32-S3. This page has everything needed to put
 ## What it does
 
 - **Turn the knob:** volume, clockwise is louder. **Press:** open the guide. **Twice:** next.
-- **In the guide:** turn to move, and press to play what stands out. The guide pauses the video, and full screen plays it. It opens on what was playing, so a second press goes straight back to the same spot. Three presses do that from anywhere in the guide. Pressing an idea has the AI find a video and play it.
+- **In the guide:** turn to move, and press to play what stands out. A page of your own opens as a grid of its pages: press one to open it, turn for the next, and press to go back to the grid. The guide pauses the video, and full screen plays it. It opens on what was playing, so a second press goes straight back to the same spot. Three presses do that from anywhere in the guide. Pressing an idea has the AI find a video and play it.
 - **Hold the knob to talk to the AI:** the TV goes quiet and the screen says "Listening...". Talk into the headset plugged into the Pi, then let go. Your words show up on the TV as you talk, and say "close the prompt" or "never mind" to put the card away. It does what typing the same words on the phone would do, for up to 15 seconds of talking.
 - **When the AI suggests something:** turn the knob to scroll the videos on the TV, and press to play the one that stands out. Press twice to put the card away. You can also hold and say "yes" or "no", or ask for something else. The knob goes back to the volume once something plays, or after 25 seconds without a touch.
 - **The screen:** what the AI is doing ("Searching...", "Looking through"), then its answer. The rest of the time, what's playing and the volume. Long text slides by.

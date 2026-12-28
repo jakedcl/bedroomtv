@@ -63,7 +63,9 @@ passes = {}  # guest cookie -> when it runs out
 mic = {"recorder": None, "let_go": False, "words": "",  # heard so far
        "says": ("", ""), "until": 0}  # what the remote's screen says about it
 choice = {"items": [], "best": 0, "spot": 0, "until": 0, "guest": False}  # suggestions the knob can scroll
-home = {"on": False, "left": 0, "opened": 0, "thought": 0, "items": [], "spot": 0, "ideas": [], "busy": False}  # the TV's home screen
+home = {"on": False, "left": 0, "opened": 0, "thought": 0, "items": [], "spot": 0, "ideas": [], "busy": False,
+        "page": False, "paged": 0, "grid": None}  # the TV's home screen. page: your own page is in front of it, paged: when that
+                                                  # or the grid changed, grid: which of its pages stands out
 covers = {}  # playlist -> its picture
 changed = threading.Condition()  # wakes the open remotes
 changes = 0
@@ -164,6 +166,17 @@ def add_playlist(list_id):
         save(settings)
 
 
+def set_page(name, url, pages):
+    """Put a website of yours in the guide, with a grid of its pages, each "path" or "Name=path". Kept in settings.json, on the Pi only."""
+    parts = urllib.parse.urlsplit(url)
+    if parts.scheme != "https" or not parts.hostname:
+        raise Problem("The page needs an https:// address.")
+    with lock:
+        save({**load(), "page": {"name": name, "url": url, "pages": [
+            {"name": title or path.strip("/").replace("-", " ").title() or name, "url": parts._replace(path="/" + path.strip("/")).geturl()}
+            for title, _, path in (p.rpartition("=") for p in pages)]}})
+
+
 # The Pi
 
 def sh(*cmd):
@@ -235,6 +248,14 @@ def player_picture():
 
 
 screen.player = player_picture
+
+
+def page_may_show():
+    """Your own page is up, or the TV hasn't said yet that it's gone."""
+    return home["page"] or (tv["status"] or {}).get("page") is not False
+
+
+screen.private = page_may_show
 
 
 def take_frame(body):
@@ -333,6 +354,7 @@ def state():
         starting = not on and time.time() - tv["starting"] < 90
         settings = load()
         now = dict(tv["status"]) if on else {}
+        now.pop("page", None)
         picks = now.pop("picks", None) or []
         if now.get("playing") and isinstance(now.get("at"), (int, float)):
             now["at"] = round(now["at"] + time.time() - tv["told"], 1)
@@ -380,6 +402,7 @@ def show_code():
             # A new code at most every 30 seconds, so nobody can guess their way in.
             guest.update(code=f"{secrets.randbelow(10000):04}", tries=5, next=now + 30)
         guest["until"] = now + 300
+        close_page()  # it would cover the code
         if tv["events"]:
             tv["events"].put(code_card())
     start()  # if the player is off, the code shows once it's up
@@ -506,6 +529,9 @@ def home_items():
     items += [{"kind": "saved", "row": "Playlists", "id": p["id"], "title": p["name"], "about": "Playlist", "picture": covers.get(p["id"], "")}
               for p in load()["playlists"]]
     items += [{"kind": "idea", "row": "Ideas", "id": i, "title": i, "about": "Press and the AI finds it", "picture": ""} for i in home["ideas"]]
+    mine = load().get("page")
+    if mine:
+        items.append({"kind": "page", "row": "Yours", "id": mine["url"], "title": mine["name"], "about": "Press to open", "picture": ""})
     return items
 
 
@@ -518,7 +544,83 @@ def show_home(everything=False, starting=False):
     nudge()
 
 
+def my_pages():
+    return (load().get("page") or {}).get("pages", [])
+
+
+def open_page(url):
+    home.update(page=True, paged=time.time())
+    send("page", open=url)
+    nudge()
+
+
+def show_grid():
+    send("grid", title=load()["page"]["name"], names=[p["name"] for p in my_pages()], spot=home["grid"])
+    nudge()
+
+
+def close_grid():
+    with lock:
+        if home["grid"] is not None:
+            home.update(grid=None, paged=time.time())
+            send("grid", close=True)
+            nudge()
+
+
+def move_grid(steps):
+    if type(steps) is not int or not -100 <= steps <= 100:
+        raise Problem("That's not a turn.")
+    with lock:
+        if home["page"]:  # the next page, round and round
+            if my_pages():
+                home["grid"] = ((home["grid"] or 0) + steps) % len(my_pages())
+                open_page(my_pages()[home["grid"]]["url"])
+        else:  # the last tile goes back to the guide
+            home["grid"] = max(0, min(len(my_pages()), home["grid"] + steps))
+        if home["grid"] is not None:
+            show_grid()
+
+
+def open_tile():
+    with lock:
+        if home["grid"] >= len(my_pages()):
+            return close_grid()
+        open_page(my_pages()[home["grid"]]["url"])
+
+
+def picked(body):
+    """A mouse on the TV does what the knob would: a click opens, the wheel moves."""
+    spot, tile, move = body.get("item"), body.get("tile"), body.get("move")
+    with lock:
+        if home["page"]:
+            return
+        if move in (1, -1):
+            if at_home():
+                (move_home if home["grid"] is None else move_grid)(move)
+            return
+        if type(tile) is int and home["grid"] is not None and 0 <= tile <= len(my_pages()):
+            home["grid"] = tile
+            show_grid()
+            open_tile()
+        elif type(spot) is int and at_home() and home["grid"] is None and 0 <= spot < len(home["items"]) and home["items"][spot]["id"] == body.get("id"):
+            home["spot"] = spot
+            show_home()
+            open_item()
+        elif not at_home():
+            run("home")
+
+
+def close_page():
+    with lock:
+        if home["page"]:
+            home.update(page=False, paged=time.time())
+            send("page", close=True)
+            nudge()
+
+
 def open_home():
+    close_page()
+    close_grid()
     with lock:
         home.update(on=True, items=home_items(), spot=0, opened=time.time())
         send("home", open=True, spot=0, items=home["items"])
@@ -584,6 +686,8 @@ def watch_home():
 
 
 def leave_home():
+    close_page()
+    close_grid()
     with lock:
         if home["on"]:
             home.update(on=False, left=time.time())
@@ -612,6 +716,11 @@ def open_item():
             return  # still on the last one
         if item["kind"] == "now":
             return go_back()
+        if item["kind"] == "page":
+            if not my_pages():
+                return open_page(item["id"])
+            home.update(grid=0, paged=time.time())
+            return show_grid()
         show_home(starting=item["kind"] != "idea")
     if item["kind"] == "idea":
         threading.Thread(target=ask_idea, args=(item["title"],), daemon=True).start()
@@ -667,6 +776,7 @@ def run(action, value=None):
     elif action == "stop":
         with lock:
             tv.update(events=None, status={}, starting=0, pending=None, lost=None, last=None)
+            home.update(page=False, grid=None)
         sh("systemctl", "--user", "stop", UNIT)
     elif action == "play" and at_home() and tv["status"].get("id"):
         go_back()
@@ -753,7 +863,12 @@ def is_remote(key):
 
 def pressed(button, steps=0):
     """A press on the physical remote. This is all its key can do."""
-    if choosing() and button in ("turn", "playpause", "next"):
+    if home["page"] and button in ("turn", "playpause", "previous", "next"):
+        if button == "turn":
+            move_grid(steps)
+        else:
+            close_page()
+    elif choosing() and button in ("turn", "playpause", "next"):
         if button == "playpause":
             play_choice()
         elif button == "next":  # pressed twice
@@ -762,6 +877,13 @@ def pressed(button, steps=0):
             move_choice(steps)
         else:
             raise Problem("That's not a turn.")
+    elif at_home() and home["grid"] is not None and button in ("turn", "playpause", "previous", "next"):
+        if button == "turn":
+            move_grid(steps)
+        elif button == "playpause":
+            open_tile()
+        else:
+            close_grid()
     elif at_home() and button in ("turn", "playpause", "previous"):
         if button == "playpause":
             open_item()
@@ -807,11 +929,21 @@ def two_lines(now, fresh):
         if last.startswith("Looking through "):
             return "Looking through", plain(last[len("Looking through "):])
         return "Thinking...", plain(last or steps["asked"])
+    if home["page"] and at_home():
+        with lock:
+            pages, spot = my_pages(), home["grid"]
+        if spot is not None and spot < len(pages):
+            return plain(pages[spot]["name"]), "Press to go back"
+        return plain((load().get("page") or {}).get("name")), "Press for guide"
     if choosing():
         with lock:
             items, spot = choice["items"], choice["spot"]
         if items:
             return plain(items[spot]["title"]), f"{spot + 1} of {len(items)} - play?"
+    if at_home() and home["grid"] is not None:
+        with lock:
+            names, spot = [p["name"] for p in my_pages()], home["grid"] or 0
+        return (plain(names[spot]), f"{spot + 1} of {len(names)} - open?") if spot < len(names) else ("Back to guide", "Press")
     if at_home():
         with lock:
             items, spot = home["items"], home["spot"]
@@ -819,7 +951,7 @@ def two_lines(now, fresh):
             return "Home", "Hold to ask"
         item = items[spot]
         return plain(item["title"]), {"now": "Paused - play?", "idea": "Idea - ask?",
-                                      "saved": "Playlist - play?"}.get(item["kind"], f"{item['row']} - play?")
+                                      "saved": "Playlist - play?", "page": "Press to open"}.get(item["kind"], f"{item['row']} - play?")
     if steps and fresh and steps["reply"]:
         return "AI says", plain(steps["reply"])
     if now["tv"] != "on" or not now["now"].get("title"):
@@ -1021,6 +1153,7 @@ def talk():
     if not device:
         mic_says("No microphone", "Plug it into the Pi", 6)
         raise Problem("There's no microphone on the Pi.")
+    close_page()  # so you see your words
     with lock:
         if mic["recorder"]:
             return
@@ -1273,11 +1406,19 @@ class Handler(BaseHTTPRequestHandler):
                 if not words or not ai.keys():
                     raise Problem("Search needs its key first." if words else "Type something to search for.")
                 return self.reply(200, {"results": ai.browse(words)})
+            elif self.path == "/api/pick" and self.from_tv():
+                picked(body)
+                return self.reply(200, {})
             elif self.path == "/api/report" and self.from_tv():
                 with lock:
                     tv["heard"] = tv["told"] = time.time()
                     tv["status"] = {k: body.get(k) for k in (
-                        "playing", "title", "error", "list", "id", "channel", "at", "length", "picks", "spot")}
+                        "playing", "title", "error", "list", "id", "channel", "at", "length", "picks", "spot", "page")}
+                    if type(body.get("page")) is bool and time.time() - home["paged"] > (1 if home["page"] else 3):
+                        home["page"] = body["page"]
+                        if bool(body.get("grid")) != (home["grid"] is not None):  # one of the two started over
+                            home["grid"] = None
+                            send("grid", close=True)
                     # Where to pick up after a restart
                     if body.get("picks"):
                         tv["last"] = {"cmd": "queue", "ids": body["picks"], "at": body.get("spot")}
@@ -1389,6 +1530,7 @@ class Handler(BaseHTTPRequestHandler):
             with lock:
                 if tv["events"] is mine:
                     tv.update(events=None, status={}, lost=time.time())
+                    home["page"] = False
             nudge()
 
 
@@ -1399,6 +1541,8 @@ class GuestHandler(Handler):
 if __name__ == "__main__":
     if len(sys.argv) == 3 and sys.argv[1] == "--playlist":
         add_playlist(sys.argv[2])
+    elif len(sys.argv) >= 4 and sys.argv[1] == "--page":
+        set_page(sys.argv[2], sys.argv[3], sys.argv[4:])
     else:
         ai.start_usage()
         ThreadingHTTPServer.daemon_threads = True

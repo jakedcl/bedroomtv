@@ -11,11 +11,15 @@ FRESH = 1.5  # seconds. Phones watching at the same time share a picture.
 lock = threading.Lock()
 last = {"time": 0, "picture": None}
 player = None  # server.py puts a function here that asks the player for a picture
+private = None  # and one here that says whether your own page may be on the TV, which nobody gets a picture of
 
 
 def picture():
     """The TV right now as a JPEG of about 10 to 40 KB, or None."""
     with lock:
+        if private and private():
+            last.update(time=0, picture=None)
+            return None
         if time.time() - last["time"] < FRESH:
             return last["picture"]
         # While a video plays, only the player's own picture will do: a screenshot makes the video skip.
@@ -33,6 +37,8 @@ def picture():
             made = io.BytesIO()
             image.save(made, "JPEG", quality=65)
         except (OSError, subprocess.TimeoutExpired):
+            made = None
+        if private and private():  # it opened meanwhile
             made = None
         last.update(time=time.time(), picture=made and made.getvalue())
         return last["picture"]
