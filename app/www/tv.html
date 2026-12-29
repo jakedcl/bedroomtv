@@ -162,14 +162,15 @@
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
 
   /* Physical remote connected: quick reminder of the knob. Video keeps playing underneath. */
-  #knob { position: fixed; inset: 0; z-index: 20; display: grid; place-content: center; justify-items: center; gap: 28px;
-    background: rgb(38 38 42 / .72); opacity: 0; visibility: hidden; pointer-events: none;
+  #knob { position: fixed; inset: 0; z-index: 20; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+    padding: min(10vh, 80px) 40px min(8vh, 64px); background: rgb(38 38 42 / .72); opacity: 0; visibility: hidden; pointer-events: none;
     transition: opacity .35s ease-out, visibility 0s .35s; }
   #knob.on { opacity: 1; visibility: visible; transition: opacity .35s ease-out, visibility 0s; }
-  #knob .card { width: min(920px, calc(100% - 80px)); padding: 34px 40px 38px; border-radius: 42px; text-align: center; }
+  #knob .card { width: min(920px, 100%); padding: 34px 40px 38px; border-radius: 42px; text-align: center; }
   #knob h1 { font-size: 36px; font-weight: 700; margin-bottom: 8px; }
-  #knob .dial { width: 160px; height: 160px; margin: 8px auto 4px; transform: rotate(var(--turn, -35deg)); transition: transform 2s cubic-bezier(.3, .9, .2, 1); }
-  #knob.on .dial { --turn: 215deg; }
+  #knob .dial { width: 160px; height: 160px; margin: 8px auto 4px; transform: rotate(-18deg); }
+  #knob.on .dial { animation: knob-turn 2s cubic-bezier(.35, .85, .25, 1) both; }
+  @keyframes knob-turn { 0% { transform: rotate(-18deg); } 42% { transform: rotate(62deg); } 100% { transform: rotate(-62deg); } }
   #knob .dial svg { width: 100%; height: 100%; display: block; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
   #knob .dial .tick { stroke: rgb(255 255 255 / .35); stroke-width: 1.5; }
   #knob .dial .mark { stroke-width: 3; }
@@ -193,7 +194,8 @@
   <p class="dim">Turn, press, or hold to control the TV</p>
   <div class="dial"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="tick" cx="50" cy="50" r="42"/><g transform="translate(50 50)"><line class="tick" x1="0" y1="-42" x2="0" y2="-30"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(45)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(90)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(135)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(180)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(225)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(270)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(315)"/><line class="mark" x1="0" y1="-38" x2="0" y2="-16"/></g></svg></div>
   <ul>
-    <li><span>Turn</span><span>Volume · move in guide</span></li>
+    <li><span>Turn right</span><span>Louder · next in guide</span></li>
+    <li><span>Turn left</span><span>Quieter · back in guide</span></li>
     <li><span>Press</span><span>Guide · play highlighted</span></li>
     <li><span>Press twice</span><span>Next video</span></li>
     <li><span>Hold</span><span>Talk to the AI</span></li>
