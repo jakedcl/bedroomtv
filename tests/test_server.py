@@ -51,6 +51,7 @@ class Remote(unittest.TestCase):
     def setUp(self):
         ran.clear()
         server.tv.update(events=None, status={}, pending=None, starting=0, steps=None, lost=None, last=None)
+        server.remote.update(lines=0)
         server.volume.update(level=None, read=0)
         server.guest.update(code=None, until=0, tries=0, next=0)
         server.passes.clear()
@@ -466,6 +467,34 @@ class Remote(unittest.TestCase):
                 return
             time.sleep(.2)
         self.fail("still on")
+
+    def test_remote_splash_when_the_knob_connects(self):
+        self.addCleanup(setattr, server, "REMOTE_KEY", server.REMOTE_KEY)
+        server.REMOTE_KEY = os.path.join(tmp, "splash.key")
+        with open(server.REMOTE_KEY, "w") as f:
+            f.write("s" * 43)
+        told = self.player()
+        port = self.guests.server_port
+        holders = []
+
+        def open_words():
+            c = http.client.HTTPConnection("127.0.0.1", port, timeout=5)
+            c.request("GET", "/api/words", headers={"Host": "localhost", "X-Remote-Key": "s" * 43})
+            r = c.getresponse()
+            holders.append((c, r))
+            return c, r
+
+        open_words()
+        self.assertEqual(told()["cmd"], "remotesplash")
+        holders.clear()
+        server.remote.update(lines=0)
+        open_words()
+        self.assertEqual(told()["cmd"], "remotesplash")
+
+    def test_splash_by_hand(self):
+        told = self.player()
+        self.assertEqual(self.call("/api/splash", {})[0], 200)
+        self.assertEqual(told()["cmd"], "remotesplash")
 
     def test_words_for_the_remotes_screen(self):
         self.addCleanup(setattr, server, "REMOTE_KEY", server.REMOTE_KEY)
