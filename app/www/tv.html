@@ -160,6 +160,25 @@
   #msg.away svg { animation: none; }
   @keyframes float { from { transform: translateY(8px) rotate(-5deg); } to { transform: translateY(-8px) rotate(4deg); } }
   @media (prefers-reduced-motion: reduce) { *, ::before, ::after { transition: none !important; animation: none !important; } }
+
+  /* Physical remote connected: quick reminder of the knob. Video keeps playing underneath. */
+  #knob { position: fixed; inset: 0; z-index: 20; box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+    padding: min(10vh, 80px) 40px min(8vh, 64px); background: rgb(38 38 42 / .72); opacity: 0; visibility: hidden; pointer-events: none;
+    transition: opacity .35s ease-out, visibility 0s .35s; }
+  #knob.on { opacity: 1; visibility: visible; transition: opacity .35s ease-out, visibility 0s; }
+  #knob .card { width: min(920px, 100%); padding: 34px 40px 38px; border-radius: 42px; text-align: center; }
+  #knob h1 { font-size: 36px; font-weight: 700; margin-bottom: 8px; }
+  #knob .dial { width: 160px; height: 160px; margin: 8px auto 4px; transform: rotate(-18deg); }
+  #knob.on .dial { animation: knob-turn 2s cubic-bezier(.35, .85, .25, 1) both; }
+  @keyframes knob-turn { 0% { transform: rotate(-18deg); } 42% { transform: rotate(62deg); } 100% { transform: rotate(-62deg); } }
+  #knob .dial svg { width: 100%; height: 100%; display: block; fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; }
+  #knob .dial .tick { stroke: rgb(255 255 255 / .35); stroke-width: 1.5; }
+  #knob .dial .mark { stroke-width: 3; }
+  #knob ul { list-style: none; margin: 18px 0 0; padding: 0; display: grid; gap: 12px; text-align: left; font-size: 26px; line-height: 1.3; }
+  #knob li { display: grid; grid-template-columns: 1fr auto; gap: 20px; align-items: baseline; }
+  #knob li span:first-child { font-weight: 700; }
+  #knob li span:last-child { color: rgb(255 255 255 / .74); text-align: right; }
+  #knob .hint { margin-top: 22px; font-size: 21px; color: rgb(255 255 255 / .66); }
 </style>
 <div id="player"></div>
 <div id="home"><div class="info"><p class="dim"><b></b><span></span></p><h1></h1><p class="dim"></p><p class="dim line"></p></div><div class="corner"><img alt="" hidden></div><div class="rows"><div class="list"><div class="glow"></div></div></div><div class="tiles"></div></div>
@@ -170,6 +189,19 @@
 <div id="code" class="glass away"><h1>Grab the remote</h1><p class="dim">Join the Wi-Fi, then scan</p><img alt=""><p class="dim">or enter this code at</p><p><span></span></p><b></b></div>
 <div id="vol" class="glass away"><svg viewBox="0 0 24 24"><path d="M4 9.500v5h3.500L12 18.500v-13L7.500 9.500zM15.500 9a4.200 4.200 0 0 1 0 6M18 6.500a7.800 7.800 0 0 1 0 11"/></svg><div class="bar"><i></i></div><span></span></div>
 <div id="steps" class="glass away"><h1 class="talk"></h1><div class="ear" hidden><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><p class="dim"></p></div><section></section><p class="reply" hidden></p><div class="row"></div><p class="again" hidden></p><div class="choice" hidden><h2 class="cut"></h2><p class="dim"><span class="cut"></span><span></span></p></div></div>
+<div id="knob" aria-hidden="true"><div class="glass card">
+  <h1>Knob remote</h1>
+  <p class="dim">Turn, press, or hold to control the TV</p>
+  <div class="dial"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="tick" cx="50" cy="50" r="42"/><g transform="translate(50 50)"><line class="tick" x1="0" y1="-42" x2="0" y2="-30"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(45)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(90)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(135)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(180)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(225)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(270)"/><line class="tick" x1="0" y1="-42" x2="0" y2="-30" transform="rotate(315)"/><line class="mark" x1="0" y1="-38" x2="0" y2="-16"/></g></svg></div>
+  <ul>
+    <li><span>Turn right</span><span>Louder · next in guide</span></li>
+    <li><span>Turn left</span><span>Quieter · back in guide</span></li>
+    <li><span>Press</span><span>Guide · play highlighted</span></li>
+    <li><span>Press twice</span><span>Next video</span></li>
+    <li><span>Hold</span><span>Talk to the AI</span></li>
+  </ul>
+  <p class="hint">Three presses anywhere in the guide jump back to the video.</p>
+</div></div>
 <script>
   const $ = id => document.getElementById(id);
   // Full-screen words, or nothing
@@ -671,6 +703,15 @@
   };
 
   commands.hidecode = () => hide('code');
+  let knobTimer;
+  commands.remotesplash = () => {
+    const el = $('knob');
+    clearTimeout(knobTimer);
+    el.classList.remove('on');
+    void el.offsetWidth;  // restart the dial turn
+    el.classList.add('on');
+    knobTimer = setTimeout(() => el.classList.remove('on'), 2000);
+  };
   commands.code = c => {
     const img = $('code').querySelector('img');
     img.hidden = !c.qr;

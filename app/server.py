@@ -69,6 +69,7 @@ home = {"on": False, "left": 0, "opened": 0, "thought": 0, "items": [], "spot": 
 covers = {}  # playlist -> its picture
 changed = threading.Condition()  # wakes the open remotes
 changes = 0
+remote = {"lines": 0}  # open /api/words lines from the physical remote
 
 
 class Problem(Exception):
@@ -231,6 +232,20 @@ def send(cmd, **extra):
             return False
         tv["events"].put({"cmd": cmd, **extra})
         return True
+
+
+def remote_arrived():
+    """The physical remote opened /api/words. Splash the TV when it wasn't already there."""
+    with lock:
+        remote["lines"] += 1
+        fresh = remote["lines"] == 1
+    if fresh:
+        send("remotesplash")
+
+
+def remote_left():
+    with lock:
+        remote["lines"] = max(0, remote["lines"] - 1)
 
 
 frame = {"ready": threading.Event(), "picture": None, "smooth": None}
@@ -1406,6 +1421,9 @@ class Handler(BaseHTTPRequestHandler):
                 if not words or not ai.keys():
                     raise Problem("Search needs its key first." if words else "Type something to search for.")
                 return self.reply(200, {"results": ai.browse(words)})
+            elif self.path == "/api/splash" and self.from_tv():
+                send("remotesplash")
+                return self.reply(200, {})
             elif self.path == "/api/pick" and self.from_tv():
                 picked(body)
                 return self.reply(200, {})
@@ -1484,6 +1502,8 @@ class Handler(BaseHTTPRequestHandler):
 
     def words(self):
         """Keep a line open to the physical remote's screen: is the TV on, and two lines of text."""
+        remote_arrived()
+        nudge()
         self.stream()
         busy, ended = False, 0
         try:
@@ -1500,6 +1520,9 @@ class Handler(BaseHTTPRequestHandler):
                     changed.wait_for(lambda: changes != seen, timeout=2)
         except OSError:
             pass  # the remote went to sleep
+        finally:
+            remote_left()
+            nudge()
 
     def events(self):
         """Keep a line open to the player page and send it commands."""
