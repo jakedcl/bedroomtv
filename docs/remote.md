@@ -189,6 +189,8 @@ Move the ESP32's cable from the module to the Mac, then run these from the repo:
 
 - Presses go to `POST /api/press` on the Pi, port 8080. The screen's words come from `GET /api/words`, a line that stays open.
 - When that line opens after the remote was asleep or disconnected, the TV shows a short splash with what the knob does. Video keeps playing. To try it without the board, run `curl -s -X POST http://127.0.0.1:8090/api/splash -H 'Host: localhost' -H 'X-Bedroomtv: 1'`.
+
+![What the TV shows when the knob connects](screenshots/knob-splash.jpg)
 - Both need the remote's key, in `~/bedroomtv/remote.key` on the Pi. It can play, pause, pick a suggestion, skip, go back, change the volume, make the Pi listen for up to 15 seconds and do what it heard, and read those words. Nothing else.
 - Holding the knob sends `talk`, letting go sends `talked`. The Pi records with `arecord`, makes it louder and sends it to Cloudflare to turn into words. While you talk, it also sends the recording so far about once a second to a faster model, for the words on the TV. Those run out after 780 seconds of sent sound a day (`LIVE_PER_DAY` in `app/ai.py`), and talking still works after that. The recording is never saved on the Pi. It only listens while the knob is held.
 - The key and the Wi-Fi password are never in this repo.

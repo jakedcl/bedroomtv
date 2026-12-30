@@ -19,6 +19,10 @@ A Raspberry Pi 3 B+ that plays YouTube fullscreen on a small TV, with a phone re
 | **Ideas in the guide** | **A code for guests** |
 | ![Ideas from the AI in the guide](docs/screenshots/ideas.jpg) | ![A QR code for guests on the TV](docs/screenshots/guest-code.jpg) |
 
+| **When the knob connects** |
+|---|
+| ![What the TV shows when the physical remote reconnects](docs/screenshots/knob-splash.jpg) |
+
 ![The remote on a laptop](docs/screenshots/laptop.jpg)
 
 ![The knob and screen on a breadboard](docs/remote/photo-top.jpg)
