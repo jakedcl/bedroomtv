@@ -16,7 +16,8 @@ import zipfile
 # Only files owned by the release. Never walk the live directory or the repo.
 FILES = (
     "server.py", "ai.py", "journal.py", "screen.py", "score.py",
-    "www/guest.html", "www/icon.png", "www/remote.html", "www/tv.html",
+    "www/by-dcldev-white.png", "www/by-dcldev.png", "www/guest.html", "www/icon.png",
+    "www/remote.html", "www/tv.html",
     "youtube/background.js", "youtube/codec.js", "youtube/manifest.json", "youtube/tv.js",
     "youtube/watch.css", "youtube/watch.js",
 )
