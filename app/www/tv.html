@@ -38,15 +38,26 @@
   /* The guide. The video keeps playing in the corner. It jumps there while the guide fades in around it: shrinking
      it step by step made the Pi 3 miss a third of the frames. */
   #player { transform-origin: 0 0; }
-  .guide #player { transform: translate(792px, 40px) scale(.3375); }
+  /* Guide header: info, watermark, preview. Below 1400px wide the mark sits between info and preview; wider screens tuck it top-right past the preview. */
+  body.guide {
+    --guide-pad: 56px; --guide-gap: 24px; --corner-top: 40px;
+    --brand-h: clamp(56px, calc(100vh * 72 / 720), 108px); --brand-w: calc(var(--brand-h) * 282 / 201);
+    --guide-info-w: min(690px, calc(100vw - 2 * var(--guide-pad) - 2 * var(--guide-gap) - var(--brand-w) - 280px));
+    --corner-left: calc(var(--guide-pad) + var(--guide-info-w) + var(--guide-gap) + var(--brand-w) + var(--guide-gap));
+    --corner-width: min(432px, calc(100vw - var(--corner-left) - var(--guide-pad)));
+  }
+  @media (min-width: 1400px) {
+    body.guide { --guide-info-w: 690px; --corner-left: 792px; --corner-width: 432px; }
+  }
+  .guide #player { transform: translate(var(--corner-left), var(--corner-top)) scale(.3375); }
   .guide.still #player { visibility: hidden; }
   #home { position: fixed; inset: 0; z-index: -1; overflow: hidden; background: #26262a; }
   #home:not(.guide *) { visibility: hidden; }
   #home .info, #home .rows, #home .corner { opacity: 0; will-change: opacity; }
   .guide #home :is(.info, .rows, .corner) { opacity: 1; transition: opacity .2s; }
-  #home .corner { position: absolute; left: 792px; top: 40px; width: 432px; height: 243px; background: #313136; box-shadow: 0 0 0 2px rgb(255 255 255 / .22); }
+  #home .corner { position: absolute; top: var(--corner-top, 40px); left: var(--corner-left, 792px); width: var(--corner-width, 432px); height: 243px; background: #313136; box-shadow: 0 0 0 2px rgb(255 255 255 / .22); }
   #home .corner img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  #home .info { position: absolute; left: 56px; top: 36px; width: 690px; }
+  #home .info { position: absolute; left: 56px; top: 36px; width: var(--guide-info-w, 690px); }
   #home .info > * { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; }
   #home .info b { font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
   #home .info h1 { margin: 14px 0 6px; font-size: 38px; line-height: 1.2; font-weight: 700; -webkit-line-clamp: 2; }
@@ -54,11 +65,13 @@
   #home .frost { border-radius: 0; }
   #home .frost::after { background: linear-gradient(rgb(38 38 42 / .3), rgb(38 38 42 / .82) 55%); box-shadow: none; }
   #home .brand { display: none; pointer-events: none; }
-  /* Header row with the clock: tall enough to read from bed; scales with viewport (72px at 720p). */
   .guide #home .brand {
-    display: block; position: absolute; right: 56px; top: 36px;
-    height: clamp(56px, calc(100vh * 72 / 720), 108px); width: auto; max-width: 432px;
-    object-fit: contain; object-position: right top; opacity: .88;
+    display: block; position: absolute; top: 36px; height: var(--brand-h); width: auto;
+    left: calc(var(--guide-pad) + var(--guide-info-w) + var(--guide-gap));
+    object-fit: contain; object-position: center top; opacity: .88; z-index: 1;
+  }
+  @media (min-width: 1400px) {
+    .guide #home .brand { left: auto; right: var(--guide-pad); object-position: right top; }
   }
   #home .rows { position: absolute; left: 40px; right: 56px; top: 304px; bottom: 0; overflow: hidden; }
   #player, #home .list, #home .glow { will-change: transform; }  /* kept ready, so the first move doesn't wait */
