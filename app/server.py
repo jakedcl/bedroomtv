@@ -1323,6 +1323,10 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/icon.png":
             with open(os.path.join(HERE, "www", "icon.png"), "rb") as f:
                 return self.reply(200, f.read(), "image/png")
+        if path in ("/by-dcldev.png", "/by-dcldev-white.png"):
+            name = path.lstrip("/")
+            with open(os.path.join(HERE, "www", name), "rb") as f:
+                return self.reply(200, f.read(), "image/png")
         if page:
             with open(os.path.join(HERE, "www", page), "rb") as f:
                 return self.reply(200, f.read(), "text/html; charset=utf-8")
